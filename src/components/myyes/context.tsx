@@ -1,0 +1,211 @@
+"use client";
+
+import {
+  createContext,
+  useContext,
+  useRef,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from "react";
+import type { User } from "@/domain/myyes";
+import { NOW, seedTickets, type Ticket } from "@/api/mock";
+import { seedAdmin, type AdminDb } from "@/api/admin-mock";
+export interface SavedView {
+  name: string;
+  search: Record<string, unknown>;
+}
+export interface Subscription {
+  id: string;
+  report: string;
+  cadence: string;
+  scope: string;
+  recipients: string[];
+  paused: boolean;
+}
+export interface OrderTemplate {
+  id: string;
+  name: string;
+  title: string;
+  positions: number;
+  shift: string;
+  details: string;
+  /** Every order field, for templates saved from the full order form. */
+  fields?: import("@/domain/order-intake").OrderFields;
+}
+export interface DemoUi {
+  density: "comfortable" | "compact";
+  views: Record<string, SavedView[]>;
+  subs: Subscription[];
+  templates: OrderTemplate[];
+  toured: { portal: boolean; admin: boolean };
+  /** Times of failed sign-ins from this browser, for the lockout rule. */
+  failures: number[];
+  /** Orders section: last view per staff email, chosen table columns. */
+  ordersView: Record<string, string>;
+  orderColumns: string[] | null;
+  /** Bell items opened (read) or dismissed in this session, by item key. */
+  notesRead: string[];
+  notesDismissed: string[];
+  /** Saved dashboard layout per portal user email, as the JSON string the save sends. */
+  dashboardLayouts: Record<string, string>;
+}
+const seedUi: DemoUi = {
+  density: "comfortable",
+  views: {},
+  subs: [
+    {
+      id: "SUB-1",
+      report: "Monthly Business Review",
+      cadence: "Monthly",
+      scope: "Company-wide",
+      recipients: ["client-admin@example.test"],
+      paused: false,
+    },
+  ],
+  templates: [],
+  toured: { portal: false, admin: false },
+  failures: [],
+  ordersView: {},
+  orderColumns: null,
+  notesRead: [],
+  notesDismissed: [],
+  dashboardLayouts: {},
+};
+interface DemoState {
+  ui: DemoUi;
+  setUi: Dispatch<SetStateAction<DemoUi>>;
+  client: User | null;
+  staff: User | null;
+  setClient: (u: User | null) => void;
+  setStaff: (u: User | null) => void;
+  dark: boolean;
+  setDark: (v: boolean) => void;
+  tickets: Ticket[];
+  setTickets: Dispatch<SetStateAction<Ticket[]>>;
+  favorites: string[];
+  setFavorites: (t: string[]) => void;
+  company: string;
+  setCompany: (v: string) => void;
+  preview: boolean;
+  setPreview: (v: boolean) => void;
+  /** Staff preview with live actions (super admin only). */
+  operational: boolean;
+  setOperational: (v: boolean) => void;
+  db: AdminDb;
+  setDb: Dispatch<SetStateAction<AdminDb>>;
+  /** Record an audit entry for the acting user. */
+  log: (
+    area: "admin" | "client",
+    action: string,
+    target: string,
+    details?: Record<string, unknown>,
+    /** Who acted, when the signed-in user is not set yet (sign-in, invite acceptance). */
+    actor?: string,
+  ) => void;
+  /** Add a bell notification for a client or for staff. */
+  notify: (
+    area: "client" | "staff",
+    client: string,
+    text: string,
+    to: string,
+    /** Send it to one person (by name) instead of everyone in scope. */
+    person?: string,
+  ) => void;
+  reset: () => void;
+}
+const Context = createContext<DemoState | null>(null);
+export function DemoProvider({ children }: { children: ReactNode }) {
+  const [client, setClient] = useState<User | null>(null);
+  const [staffBase, setStaff] = useState<User | null>(null);
+  const [dark, setDark] = useState(false);
+  const [tickets, setTickets] = useState(seedTickets);
+  const [favorites, setFavorites] = useState<string[]>([]);
+  const [company, setCompany] = useState("Northwind Packaging Co.");
+  const [preview, setPreview] = useState(false);
+  const [operational, setOperational] = useState(false);
+  const [db, setDb] = useState<AdminDb>(seedAdmin);
+  const [ui, setUi] = useState<DemoUi>(seedUi);
+  const counter = useRef(0);
+  const profile = staffBase ? db.staff.find((s) => s.email === staffBase.email) : undefined;
+  const staff = staffBase
+    ? { ...staffBase, ...(profile ? { role: profile.role, flags: profile.flags } : {}) }
+    : null;
+  const who = (area: "admin" | "client") =>
+    (area === "admin" ? staffBase?.name : client?.name) ?? "System";
+  return (
+    <Context.Provider
+      value={{
+        ui,
+        setUi,
+        client,
+        staff,
+        setClient,
+        setStaff,
+        dark,
+        setDark,
+        tickets,
+        setTickets,
+        favorites,
+        setFavorites,
+        company,
+        setCompany,
+        preview,
+        setPreview,
+        operational,
+        setOperational,
+        db,
+        setDb,
+        log: (area, action, target, details = {}, actor) => {
+          counter.current += 1;
+          const id = `AU-${600 + counter.current}`;
+          const clientId = db.clients.find((c) => c.name === company)?.id;
+          setDb((d) => ({
+            ...d,
+            audit: [
+              {
+                id,
+                at: NOW,
+                area,
+                who: actor ?? who(area),
+                action,
+                target,
+                ...(area === "client" && clientId ? { client: clientId } : {}),
+                details,
+                ip: "198.51.100.7",
+              },
+              ...d.audit,
+            ],
+          }));
+        },
+        notify: (area, clientName, text, to, person) => {
+          counter.current += 1;
+          const id = `N-${counter.current}`;
+          setDb((d) => ({
+            ...d,
+            notices: [
+              { id, area, client: clientName, text, to, at: NOW, ...(person ? { person } : {}) },
+              ...d.notices,
+            ],
+          }));
+        },
+        reset: () => {
+          setTickets(seedTickets);
+          setFavorites([]);
+          setDb(seedAdmin);
+          setPreview(false);
+          setOperational(false);
+          setUi((u) => ({ ...seedUi, toured: u.toured, failures: u.failures, density: u.density }));
+        },
+      }}
+    >
+      {children}
+    </Context.Provider>
+  );
+}
+export function useDemo() {
+  const value = useContext(Context);
+  if (!value) throw new Error("Demo provider required");
+  return value;
+}
