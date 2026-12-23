@@ -222,7 +222,7 @@ export function toggleActive(ctx: {
     problem: null,
     value: active
       ? { ...user, status: "Inactive", sessions: 0 }
-      : { ...user, status: user.password || user.lastLogin ? "Active" : "Pending" },
+      : { ...user, status: user.hasPassword || user.lastLogin ? "Active" : "Pending" },
   };
 }
 
@@ -236,7 +236,7 @@ export function resendInvite(ctx: {
 }): Outcome<PortalUser> {
   const user = ctx.users.find((u) => u.id === ctx.id && u.client === ctx.client);
   if (!user) return fail("User not found");
-  if (user.password || user.status !== "Pending")
+  if (user.hasPassword || user.status !== "Pending")
     return fail("User has already set up their account");
   return {
     problem: null,

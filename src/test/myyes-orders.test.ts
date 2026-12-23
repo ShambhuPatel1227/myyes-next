@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { NOW, seedTickets } from "@/api/mock";
 import { seedAdmin } from "@/api/admin-mock";
-import { accounts, can } from "@/domain/myyes";
+import { withGrants } from "./access-fixture";
+import { can } from "@/domain/myyes";
 import {
   allStages,
   buildOrders,
@@ -129,13 +130,17 @@ describe("order rules", () => {
 });
 
 describe("orders access", () => {
-  const [, superAdmin, executive, manager, support, viewer] = accounts;
-  it("super admin, executive and account manager see Orders; support and ticket viewer do not", () => {
+  const manager = withGrants("orders", "orders-act", "orders-export");
+  const executive = withGrants("orders");
+  const support = withGrants("reply");
+  const viewer = withGrants("tickets");
+  const superAdmin = withGrants("orders", "orders-act", "orders-export");
+  it("requires explicit Orders visibility", () => {
     expect([superAdmin!, executive!, manager!].every((u) => can(u, "orders"))).toBe(true);
     expect(can(support!, "orders")).toBe(false);
     expect(can(viewer!, "orders")).toBe(false);
   });
-  it("only account manager and super admin can act or export; executive is read-only", () => {
+  it("keeps read-only access separate from editing and export", () => {
     expect(can(manager!, "orders-act")).toBe(true);
     expect(can(superAdmin!, "orders-act")).toBe(true);
     expect(can(executive!, "orders-act")).toBe(false);

@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { jobSettings } from "@/api/job-settings";
 import { NOW } from "@/api/mock";
 import { activityLabels, candidateStatuses } from "@/api/orders-mock";
-import { accounts } from "@/domain/myyes";
+import { can, mayPreviewClient, previewUser } from "@/domain/myyes";
 import {
   canActOn,
   daysBetween,
@@ -112,6 +112,7 @@ function Detail({ order: o, full }: { order: OrderView; full: boolean }) {
   const why = act ? undefined : READ_ONLY;
   /** Run a write with the version this screen loaded; a successful write moves to the next version. */
   const run: Run = (fn) => {
+    if (!act) return;
     if (fn(loaded)) setLoaded(loaded + 1);
   };
   const client = demo.db.clients.find((c) => c.name === o.client);
@@ -146,6 +147,7 @@ function Detail({ order: o, full }: { order: OrderView; full: boolean }) {
       ) as Record<DraftKey, DraftTag>)
     : null;
   const approve = () => {
+    if (!act || !can(staff, "approve-order")) return;
     if (!values) return;
     setBusy(true);
     // Stands in for the Avionté call. A change by someone else meanwhile still stops the write.
@@ -162,6 +164,7 @@ function Detail({ order: o, full }: { order: OrderView; full: boolean }) {
     }, 1200);
   };
   const clientView = () => {
+    if (!mayPreviewClient(staff, o.client)) return;
     if (!client?.features.includes("orders"))
       return void toast.error(`The Open Orders page is not enabled for ${o.client}.`);
     demo.setDb((d) => ({
@@ -187,7 +190,7 @@ function Detail({ order: o, full }: { order: OrderView; full: boolean }) {
     }));
     demo.log("admin", "preview.start", client.name, { mode: "read_only", order: o.id });
     demo.setCompany(client.name);
-    demo.setClient(accounts[0] ?? null);
+    demo.setClient(previewUser(staff, client.features));
     demo.setOperational(false);
     demo.setPreview(true);
     navigate({ to: "/portal/orders" });
@@ -224,7 +227,7 @@ function Detail({ order: o, full }: { order: OrderView; full: boolean }) {
     {
       text: "Open client view",
       run: clientView,
-      disabled: !act,
+      disabled: !act || !mayPreviewClient(staff, o.client),
       ...(why ? { title: why } : {}),
     },
   ];
@@ -487,9 +490,11 @@ function Detail({ order: o, full }: { order: OrderView; full: boolean }) {
               dirty={draftDirty}
               off={off}
               blocked={
-                o.stage === "Received"
-                  ? "Claim or assign this order before you approve it."
-                  : undefined
+                !can(staff, "approve-order")
+                  ? "Approval is unavailable for your account."
+                  : o.stage === "Received"
+                    ? "Claim or assign this order before you approve it."
+                    : undefined
               }
               busy={busy}
               onChange={(k, v) => setEdits((x) => ({ ...x, [k]: v }))}

@@ -5,7 +5,7 @@ import { Check, Hourglass, X } from "lucide-react";
 import { toast } from "sonner";
 import { NOW, type Ticket } from "@/api/mock";
 import { decideApproval, defaultRule, isWaiting, limitProblem } from "@/domain/approvals";
-import { accounts, can } from "@/domain/myyes";
+import { sessionUser, can } from "@/domain/myyes";
 import { useDemo } from "./context";
 import { Button, Section } from "./primitives";
 
@@ -95,7 +95,7 @@ export function ApprovalPanel({ ticket }: { ticket: Ticket }) {
   const [comment, setComment] = useState("");
   const [problem, setProblem] = useState("");
   const a = ticket.approval;
-  const user = demo.client ?? accounts[0]!;
+  const user = sessionUser(demo.client);
   if (!a) return null;
   if (!isWaiting(ticket))
     return (

@@ -3,7 +3,7 @@
 import { Link } from "@/lib/navigation";
 import { ArrowLeft, MapPinOff } from "lucide-react";
 import { portalHome } from "@/domain/access";
-import { accounts } from "@/domain/myyes";
+import { sessionUser } from "@/domain/myyes";
 import { useDemo } from "./context";
 import { useLocationView } from "./use-location";
 
@@ -11,7 +11,7 @@ import { useLocationView } from "./use-location";
 export function AccessDenied({ kind }: { kind: "location" | "page" }) {
   const demo = useDemo();
   const view = useLocationView();
-  const user = demo.client ?? accounts[0]!;
+  const user = sessionUser(demo.client);
   const features = demo.db.clients.find((c) => c.name === demo.company)?.features ?? null;
   const home = portalHome(user, features);
   return (
@@ -34,7 +34,7 @@ export function AccessDenied({ kind }: { kind: "location" | "page" }) {
         </div>
         <div>
           <dt>Role</dt>
-          <dd>{user.job ?? (user.role === "admin" ? "Admin" : "Viewer")}</dd>
+          <dd>{user.roleName ?? user.job ?? (user.role === "admin" ? "Admin" : "Viewer")}</dd>
         </div>
         <div>
           <dt>Your sites</dt>

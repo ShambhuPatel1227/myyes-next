@@ -16,7 +16,7 @@ import { toast } from "sonner";
 import { NOW } from "@/api/mock";
 import { type Requisition } from "@/api/orders-mock";
 import { exportWorkbook } from "@/domain/exports";
-import { accounts, can, dateLabel } from "@/domain/myyes";
+import { sessionUser, can, dateLabel } from "@/domain/myyes";
 import {
   ACTIVITY_NODES,
   CURRENT_NODES,
@@ -75,7 +75,7 @@ export function OpenOrders() {
   const navigate = useNavigate();
   const demo = useDemo();
   const view = useLocationView();
-  const user = demo.client ?? accounts[0]!;
+  const user = sessionUser(demo.client);
   const [collapsed, setCollapsed] = useState(false);
   const [overview, setOverview] = useState<{ req: Requisition; node: StageNode | null } | null>(
     null,
@@ -142,7 +142,7 @@ export function OpenOrders() {
     <>
       <PageHeading title="Open Orders" subtitle="Track your requisitions from sourcing to start.">
         <SavedViews page="orders" />
-        {can(user, "export", { preview: demo.preview }) && (
+        {can(user, "orders-export", { preview: demo.preview }) && (
           <Button
             onClick={() =>
               exportWorkbook(

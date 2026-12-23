@@ -133,8 +133,8 @@ export interface PortalUser {
   /** Invite link token (Pending users) and when it stops working. */
   token?: string;
   tokenExpires?: string;
-  /** Password set through an invite or reset link; sample users otherwise use the demo password. */
-  password?: string;
+  /** Business fixture status only. Credentials belong to the authentication service. */
+  hasPassword?: boolean;
   resetToken?: string;
   resetExpires?: string;
   /** Set by a client admin's "Force reset": the next sign-in goes to the reset page. */
@@ -159,7 +159,6 @@ export interface Staff {
   /** Password setup link token and when it stops working. */
   token?: string;
   tokenExpires?: string;
-  password?: string;
   /** Branch manager: told about late requests and ones no one owns. */
   manager?: boolean;
   /** Home branch; staff can be given work from any client of their branch. */
@@ -638,8 +637,6 @@ export const seedAdmin: AdminDb = {
       profile: true,
       lastLogin: "2026-12-07T15:25:00Z",
       sessions: 0,
-      // A ticket viewer has no shared-password fallback, so the sample profile has its own.
-      password: "Demo@2026",
     },
     {
       id: "S6",

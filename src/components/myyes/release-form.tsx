@@ -5,7 +5,7 @@ import { Link, useNavigate } from "@/lib/navigation";
 import { ArrowLeft, ArrowUpRight, CircleCheck, Send, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { NOW, type Ticket } from "@/api/mock";
-import { accounts, can, dateLabel } from "@/domain/myyes";
+import { sessionUser, can, dateLabel } from "@/domain/myyes";
 import { orderDestination } from "@/domain/order-intake";
 import {
   RELEASE_REASONS,
@@ -50,7 +50,7 @@ export function ReleasePage({ id }: { id: string }) {
   const sites = view.mode === "all" ? null : view.allowed.map((l) => l.name);
   const found = findClientOrder(id, demo.tickets, reqs, demo.company, sites);
   const o = found.state === "ok" && found.order.req ? found.order : null;
-  const allowed = can(demo.client ?? accounts[0]!, "write", { preview: demo.preview });
+  const allowed = can(demo.client, "release", { preview: demo.preview });
   return (
     <>
       <Link
@@ -132,7 +132,7 @@ function ReleaseForm({ o }: { o: ClientOrder }) {
     const r = releaseTickets(input, req, o.ticket, associates, {
       tickets: demo.tickets,
       company: demo.company,
-      author: demo.client?.name ?? accounts[0]!.name,
+      author: sessionUser(demo.client).name,
       email: demo.client?.email ?? "",
       destination: destination.value,
       now: NOW,

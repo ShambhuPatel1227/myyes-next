@@ -23,18 +23,13 @@ import {
   TrendingUp,
   Activity,
 } from "lucide-react";
-import { can, accounts, composite } from "@/domain/myyes";
+import { can, sessionUser, composite } from "@/domain/myyes";
 import { exportReport, exportWorkbook } from "@/domain/exports";
 import { useWorkspace } from "./use-data";
 import { useDemo } from "./context";
-import { SettingsUsers } from "./settings-users";
+import { PlatformUsers } from "./platform-users";
 import { LinkedRequest } from "./core-pages";
-import {
-  ActivityLog,
-  CompanyProfile,
-  NotificationSettings,
-  SecuritySettings,
-} from "./settings-tabs";
+import { ActivityLog, CompanyProfile, NotificationSettings } from "./settings-tabs";
 import { Subscriptions } from "./extras";
 import { PageHeading, Button, Badge, Section, Metric, Modal, Empty } from "./primitives";
 import { SimpleBar, WorkforceChart } from "./charts";
@@ -273,7 +268,11 @@ export function TalentRatings() {
                   </td>
                   <td>{a.start}</td>
                   <td>
-                    <button className="rating-action" onClick={() => setSelected(a.id)}>
+                    <button
+                      disabled={demo.preview || !demo.client || !can(demo.client, "rate")}
+                      className="rating-action"
+                      onClick={() => setSelected(a.id)}
+                    >
                       <Star size={15} />
                       {saved[a.id]?.toFixed(1) ?? "Rate associate"}
                     </button>
@@ -282,7 +281,7 @@ export function TalentRatings() {
                     <button
                       className={`icon-button ${demo.favorites.includes(a.id) ? "favorite-active" : ""}`}
                       aria-label={`Favorite ${a.name}`}
-                      disabled={demo.preview}
+                      disabled={demo.preview || !demo.client || !can(demo.client, "favorite")}
                       onClick={() =>
                         demo.setFavorites(
                           demo.favorites.includes(a.id)
@@ -470,14 +469,14 @@ export function Reports() {
   const [open, setOpen] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [created, setCreated] = useState(false);
-  const user = demo.client ?? accounts[0]!;
+  const user = sessionUser(demo.client);
   return (
     <>
       <PageHeading
         title="Business Reports"
         subtitle="A shared view of your staffing program, ready for review."
       >
-        {can(user, "write", { preview: demo.preview }) && (
+        {can(user, "create-report", { preview: demo.preview }) && (
           <Button primary onClick={() => setOpen(true)}>
             <Plus size={16} />
             Create a report
@@ -533,7 +532,7 @@ export function Reports() {
                 </p>
               </details>
               <Button
-                disabled={!can(user, "export", { preview: demo.preview })}
+                disabled={!can(user, "reports-export", { preview: demo.preview })}
                 onClick={() => exportReport(demo.company, period)}
               >
                 <Download size={15} />
@@ -895,7 +894,8 @@ export function PortalSettings() {
   const demo = useDemo();
   const search = useSearch();
   const navigate = useNavigate();
-  const tab = search.tab ?? "users";
+  const showUsers = !!demo.client && can(demo.client, "view-users");
+  const tab = search.tab ?? (showUsers ? "users" : "company");
   return (
     <>
       <PageHeading
@@ -915,21 +915,28 @@ export function PortalSettings() {
           ["notifications", "Notifications"],
           ["activity", "Activity Log"],
           ["security", "Security"],
-        ].map(([id, label]) => (
-          <button
-            key={id}
-            className={tab === id ? "active" : ""}
-            onClick={() => navigate({ to: ".", search: (prev) => ({ ...prev, tab: id }) })}
-          >
-            {label}
-          </button>
-        ))}
+        ]
+          .filter(([id]) => id !== "users" || showUsers)
+          .map(([id, label]) => (
+            <button
+              key={id}
+              className={tab === id ? "active" : ""}
+              onClick={() => navigate({ to: ".", search: (prev) => ({ ...prev, tab: id }) })}
+            >
+              {label}
+            </button>
+          ))}
       </div>
-      {tab === "users" && <SettingsUsers />}
+      {tab === "users" && showUsers && <PlatformUsers portal />}
       {tab === "company" && <CompanyProfile />}
       {tab === "notifications" && <NotificationSettings />}
       {tab === "activity" && <ActivityLog />}
-      {tab === "security" && <SecuritySettings />}
+      {tab === "security" && (
+        <Section title="Account security">
+          <p>Passwords require at least 12 characters and at most 72 bytes.</p>
+          <Link to="/portal/forgot-password">Request a password reset</Link>
+        </Section>
+      )}
     </>
   );
 }

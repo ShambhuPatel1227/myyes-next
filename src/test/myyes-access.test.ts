@@ -3,23 +3,18 @@ import { NOW, seedTickets } from "@/api/mock";
 import { seedAdmin } from "@/api/admin-mock";
 import { FUTURE_COMP, SITE_A, SITE_B, futureAssociates, futureReqs } from "@/api/future-comp";
 import { namesOtherSite, portalHome, siteOfLink } from "@/domain/access";
-import { DEMO_PASSWORD, portalSignIn } from "@/domain/auth";
 import { can } from "@/domain/myyes";
 import { accountStatus, defaultPages, editUser, inviteUser, sitesOf } from "@/domain/settings";
 
-const signIn = (who: string) => {
-  const r = portalSignIn({ email: `${who}@example.test`, password: DEMO_PASSWORD }, seedAdmin);
-  if (!r.ok) throw new Error(r.error);
-  return r.user;
-};
+import { withGrants } from "./access-fixture";
 const data = { tickets: seedTickets, reqs: futureReqs, associates: futureAssociates };
 const sites = [SITE_A, SITE_B];
 
 describe("client roles", () => {
-  it("gives each role its default pages", () => {
-    const dana = signIn("dana.cole");
-    const marco = signIn("marco.diaz");
-    const lena = signIn("lena.fischer");
+  it("uses the supplied pages to select a landing page", () => {
+    const dana = withGrants("settings");
+    const marco = withGrants("dashboard", "headcount", "orders", "write");
+    const lena = withGrants("invoices");
     expect(can(dana, "settings")).toBe(true);
     for (const page of ["dashboard", "orders", "headcount", "write"])
       expect(can(marco, page), page).toBe(true);
@@ -31,8 +26,8 @@ describe("client roles", () => {
     expect(portalHome(lena).path).toBe("/portal/invoices");
     expect(defaultPages("HR Director")).toBeNull();
   });
-  it("keeps users without a role as they were", () => {
-    const jordan = signIn("client-viewer");
+  it("does not infer write access from dashboard access", () => {
+    const jordan = withGrants("dashboard");
     expect(can(jordan, "dashboard")).toBe(true);
     expect(can(jordan, "write")).toBe(false);
   });

@@ -24,7 +24,7 @@ import {
   X,
 } from "lucide-react";
 import { NOW } from "@/api/mock";
-import { can, accounts, periodRange, trend } from "@/domain/myyes";
+import { can, sessionUser, periodRange, trend } from "@/domain/myyes";
 import {
   DEFAULT_LAYOUT,
   LAYOUT_TEXT,
@@ -59,7 +59,7 @@ export function Dashboard() {
   const data = useWorkspace();
   const reqs = useRequisitions();
   const demo = useDemo();
-  const user = demo.client ?? accounts[0]!;
+  const user = sessionUser(demo.client);
   const search = useSearch();
   const navigate = useNavigate();
   const locationView = useLocationView();
@@ -71,7 +71,8 @@ export function Dashboard() {
   const [confirmReset, setConfirmReset] = useState(false);
   const [status, setStatus] = useState("");
   const sees = (page: string) =>
-    (!client || client.features.includes(page)) && can(user, page, { preview: demo.preview });
+    (user.platformRole || !client || client.features.includes(page)) &&
+    can(user, page, { preview: demo.preview });
   const available = availableWidgets(PAGE_ACCESS_KEYS.filter(sees), {
     singleLocation: Boolean(locationView.selected),
   });
@@ -141,10 +142,12 @@ export function Dashboard() {
   });
   const exportBlocked = exportBlock({
     preview: demo.preview,
-    allowed: can(user, "export", { preview: demo.preview }),
+    allowed: can(user, "dashboard-export", { preview: demo.preview }),
   });
   const kinds = Object.entries(KIND_FEATURE)
-    .filter(([, f]) => (!client || client.features.includes(f)) && can(user, f))
+    .filter(
+      ([, f]) => (user.platformRole || !client || client.features.includes(f)) && can(user, f),
+    )
     .map(([k]) => k);
   const approver = can(user, "manage", { preview: demo.preview });
   const mine = {

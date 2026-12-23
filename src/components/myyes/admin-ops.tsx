@@ -665,6 +665,7 @@ export function AdminSystem() {
                         ),
                       }));
                       if (l.staff === demo.staff?.name) {
+                        demo.setClient(null);
                         demo.setPreview(false);
                         demo.setOperational(false);
                       }

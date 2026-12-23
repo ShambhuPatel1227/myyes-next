@@ -1,4 +1,5 @@
 "use client";
+import { endSession } from "@/api/platform";
 
 import { useEffect, useRef, useState } from "react";
 import { useFlipList } from "./motion";
@@ -436,7 +437,9 @@ export function OrdersPage() {
         <SavedViews page="orders" presets={presets} />
         <div className="segmented" role="group" aria-label="Workspace view">
           {views
-            .filter(([id]) => id !== "sla" || staff.role !== "ticket_viewer")
+            .filter(
+              ([id]) => id !== "sla" || !!staff.platformRole || staff.role !== "ticket_viewer",
+            )
             .map(([id, label, Icon]) => (
               <button
                 key={id}
@@ -459,10 +462,10 @@ export function OrdersPage() {
         >
           <Keyboard size={16} />
         </button>
-        {staff.role === "ticket_viewer" && (
+        {!staff.platformRole && staff.role === "ticket_viewer" && (
           <Button
             onClick={() => {
-              demo.setStaff(null);
+              void endSession().catch(() => toast.error("Server sign-out could not be confirmed."));
               navigate({ to: "/admin/login" });
             }}
           >

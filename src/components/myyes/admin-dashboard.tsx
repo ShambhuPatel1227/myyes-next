@@ -83,9 +83,7 @@ export function AdminDashboard() {
         subtitle="How your client portals are being used, and who needs attention."
         meta={
           <>
-            <Badge tone="blue">
-              {staff.role === "super_admin" ? "All clients" : "Assigned clients"}
-            </Badge>
+            <Badge tone="blue">{staff.allClients ? "All clients" : "Assigned clients"}</Badge>
             <details className="about-page">
               <summary>About this page</summary>
               <p>
@@ -328,7 +326,7 @@ export function AdminDashboard() {
               .slice(0, 6)}
           />
         </Section>
-        {(staff.role === "super_admin" || staff.role === "executive") && (
+        {staff.allClients && (
           <Section title="Admin Actions">
             <Feed rows={db.audit.filter((a) => a.area === "admin").slice(0, 6)} />
           </Section>

@@ -11531,3 +11531,288 @@ table[aria-label="Recent order submissions"] .table-actions .action {
   gap: 8px;
   margin-top: 12px;
 }
+/* Roles and permissions. */
+.roles-layout {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.role-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 10px 12px;
+}
+.role-item {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: transparent;
+  text-align: left;
+}
+.role-item:hover {
+  background: var(--muted);
+}
+.role-item.active {
+  border-color: var(--primary);
+  background: var(--secondary);
+}
+.role-item-top,
+.module-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.role-item strong,
+.module-head strong {
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.role-item small {
+  font-size: var(--fs-xs);
+  color: var(--muted-foreground);
+}
+.role-meter {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+.role-meter i {
+  display: block;
+  height: 100%;
+  background: var(--primary);
+}
+.role-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 30px;
+  margin: 0;
+  padding: 0 22px 18px;
+}
+.role-facts dt {
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+  margin-bottom: 5px;
+}
+.role-facts dd {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+.role-notes {
+  display: grid;
+  gap: 8px;
+  padding: 0 22px 16px;
+}
+.role-notes .info-banner {
+  margin: 0;
+}
+.role-detail .table-tools {
+  padding-inline: 22px;
+}
+.module-row {
+  border-top: 1px solid var(--border);
+}
+.module-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-left: 22px;
+}
+.module-head > input,
+.module-body input {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  accent-color: var(--primary);
+}
+.module-head > button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 10px 22px 10px 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+.module-head > button:hover strong {
+  color: var(--primary);
+}
+.module-head svg,
+.matrix-module svg {
+  flex-shrink: 0;
+  transition: transform 0.2s var(--ease-out);
+}
+.module-head [aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.module-actions {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 5px;
+}
+.module-count {
+  min-width: 56px;
+  text-align: right;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+.module-body {
+  display: grid;
+  gap: 10px;
+  padding: 0 22px 16px 50px;
+  font-size: var(--fs-sm);
+}
+.module-body .check-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+}
+.permission-name {
+  display: grid;
+  min-width: 0;
+}
+.permission-name strong {
+  font-weight: 500;
+}
+.permission-name small {
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+.role-save {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 22px;
+  border-top: 1px solid var(--border-strong);
+  border-radius: 0 0 var(--r-md) var(--r-md);
+  background: var(--card);
+}
+.role-save > span {
+  flex: 1 1 160px;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+.access-matrix {
+  max-height: 72vh;
+  overflow: auto;
+}
+.access-matrix th,
+.access-matrix td {
+  white-space: nowrap;
+}
+.access-matrix thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--card);
+  box-shadow: inset 0 -1px 0 var(--border);
+}
+.access-matrix thead small {
+  display: block;
+  font-weight: 400;
+}
+.access-matrix th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--card);
+}
+.access-matrix thead th:first-child {
+  z-index: 3;
+}
+.access-matrix tbody th {
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--foreground);
+}
+.access-matrix tbody tr:last-child td {
+  border-bottom: 1px solid var(--border);
+}
+.access-matrix tbody th .badge {
+  margin-left: 8px;
+}
+.access-matrix .matrix-permission th {
+  max-width: 320px;
+  padding-left: 40px;
+  white-space: normal;
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+.matrix-module {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+}
+.matrix-module[aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}
+@media (max-width: 1100px) {
+  .roles-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .role-list {
+    max-height: 300px;
+    overflow-y: auto;
+  }
+}
+@media (max-width: 700px) {
+  /* A long page name must not push the top bar past the screen. */
+  .topbar .breadcrumb {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .topbar .breadcrumb > strong {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .role-detail .panel-heading {
+    flex-wrap: wrap;
+  }
+  .role-detail .panel-heading > div:first-child,
+  .role-detail .table-tools .search-field {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+  .module-actions {
+    display: none;
+  }
+  .module-name {
+    flex: 1;
+  }
+  .module-body {
+    padding-left: 22px;
+  }
+  .access-matrix th:first-child {
+    max-width: 170px;
+    white-space: normal;
+  }
+}

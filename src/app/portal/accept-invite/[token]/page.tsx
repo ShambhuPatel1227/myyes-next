@@ -12,5 +12,5 @@ type Props = { params: Promise<{ token: string }> };
 
 export default async function Page({ params }: Props) {
   const token = decodeURIComponent((await params).token);
-  return <SetPassword token={token} staff={false} />;
+  return <SetPassword token={token} />;
 }

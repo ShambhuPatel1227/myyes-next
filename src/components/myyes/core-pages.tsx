@@ -29,7 +29,7 @@ import {
 } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { NOW, type Associate, type Order } from "@/api/mock";
-import { dateLabel, money, can, accounts } from "@/domain/myyes";
+import { dateLabel, money, can, sessionUser } from "@/domain/myyes";
 import { exportWorkbook } from "@/domain/exports";
 import { useDemo } from "./context";
 import { useLocationView } from "./use-location";
@@ -63,7 +63,7 @@ export function Headcount() {
       to: ".",
       search: (prev) => ({ ...prev, shift: v === "All shifts" ? undefined : v }),
     });
-  const user = demo.client ?? accounts[0]!;
+  const user = sessionUser(demo.client);
   const locationView = useLocationView();
   const active = data.associates.filter((a) => a.status === "Active");
   const shifts = [...new Set(active.map((a) => a.shift))].sort();
@@ -83,7 +83,7 @@ export function Headcount() {
     <>
       <PageHeading title="Headcount" subtitle="The associates behind your staffing program.">
         <SavedViews page="headcount" />
-        {can(user, "export", { preview: demo.preview }) && (
+        {can(user, "headcount-export", { preview: demo.preview }) && (
           <Button
             onClick={() =>
               exportWorkbook(
@@ -324,7 +324,7 @@ export function Headcount() {
                   <p>{n}</p>
                 </div>
               ))}
-              {can(user, "write", { preview: demo.preview }) ? (
+              {can(user, "edit-headcount", { preview: demo.preview }) ? (
                 <>
                   <textarea
                     placeholder="Add an associate note"
@@ -386,7 +386,7 @@ export function Invoices() {
         subtitle="A clear view of your billing and outstanding balances."
       >
         <SavedViews page="invoices" />
-        {can(demo.client ?? accounts[0]!, "export", { preview: demo.preview }) && (
+        {can(demo.client, "invoices-export", { preview: demo.preview }) && (
           <Button
             onClick={() =>
               exportWorkbook(
@@ -576,7 +576,7 @@ export function RequestModal({
 }) {
   const demo = useDemo();
   const navigate = useNavigate();
-  const canOrder = can(demo.client ?? accounts[0]!, "write", { preview: demo.preview });
+  const canOrder = can(demo.client, "write", { preview: demo.preview });
   const [type, setType] = useState(kind);
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");

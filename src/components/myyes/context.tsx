@@ -4,11 +4,14 @@ import {
   createContext,
   useContext,
   useRef,
+  useEffect,
   useState,
   type Dispatch,
   type ReactNode,
   type SetStateAction,
 } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { sessionChannel } from "@/api/platform";
 import type { User } from "@/domain/myyes";
 import { NOW, seedTickets, type Ticket } from "@/api/mock";
 import { seedAdmin, type AdminDb } from "@/api/admin-mock";
@@ -122,16 +125,33 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const [dark, setDark] = useState(false);
   const [tickets, setTickets] = useState(seedTickets);
   const [favorites, setFavorites] = useState<string[]>([]);
-  const [company, setCompany] = useState("Northwind Packaging Co.");
+  const [company, setCompany] = useState("");
   const [preview, setPreview] = useState(false);
   const [operational, setOperational] = useState(false);
   const [db, setDb] = useState<AdminDb>(seedAdmin);
   const [ui, setUi] = useState<DemoUi>(seedUi);
   const counter = useRef(0);
-  const profile = staffBase ? db.staff.find((s) => s.email === staffBase.email) : undefined;
-  const staff = staffBase
-    ? { ...staffBase, ...(profile ? { role: profile.role, flags: profile.flags } : {}) }
-    : null;
+  const staff = staffBase;
+  const cache = useQueryClient();
+  useEffect(() => {
+    const clear = () => {
+      setStaff(null);
+      setClient(null);
+      setCompany("");
+      setFavorites([]);
+      setUi(seedUi);
+      setPreview(false);
+      setOperational(false);
+      cache.removeQueries({ queryKey: ["platform"] });
+    };
+    const reload = () => window.location.reload();
+    sessionChannel?.addEventListener("message", reload);
+    window.addEventListener("myyes-ended", clear);
+    return () => {
+      sessionChannel?.removeEventListener("message", reload);
+      window.removeEventListener("myyes-ended", clear);
+    };
+  }, [cache]);
   const who = (area: "admin" | "client") =>
     (area === "admin" ? staffBase?.name : client?.name) ?? "System";
   return (
@@ -191,6 +211,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
           }));
         },
         reset: () => {
+          if (preview || operational) setClient(null);
           setTickets(seedTickets);
           setFavorites([]);
           setDb(seedAdmin);

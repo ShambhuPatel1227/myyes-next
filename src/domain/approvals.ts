@@ -1,6 +1,5 @@
 import type { PortalUser } from "@/api/admin-mock";
 import type { Ticket } from "@/api/mock";
-import { can } from "./myyes";
 import { responseDue } from "./response-time";
 
 /** A client's own rule: orders over the limit need an HR Director before YES sees them. */
@@ -92,16 +91,9 @@ export function approversFor(users: PortalUser[], clientId: string, siteId: stri
         u.type === "external" &&
         u.status === "Active" &&
         (u.scope === "all" || (siteId !== undefined && Boolean(u.locations?.includes(siteId)))) &&
-        can(
-          {
-            email: u.email,
-            name: "",
-            role: u.role,
-            area: "portal",
-            ...(u.job ? { job: u.job } : {}),
-          },
-          "manage",
-        ),
+        // Notification recipients for the local order dataset only. The signed-in
+        // actor's approval permission is checked separately from this contact list.
+        (u.role === "admin" || u.job === "HR Director"),
     )
     .map((u) => `${u.first} ${u.last}`.trim());
 }

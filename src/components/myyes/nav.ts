@@ -1,3 +1,4 @@
+import { can, type User } from "@/domain/myyes";
 import {
   Activity,
   BadgeCheck,
@@ -13,6 +14,7 @@ import {
   Files,
   Gauge,
   HeartPulse,
+  KeyRound,
   LayoutDashboard,
   Link2,
   MapPin,
@@ -110,6 +112,7 @@ export const adminGroups = [
       ["Staff Certification Inventory", "/admin/certification", BadgeCheck, "certification"],
       ["Assignments", "/admin/assignments", Link2, "assignments"],
       ["Staff Access", "/admin/staff", UserCog, "staff"],
+      ["Roles & Permissions", "/admin/roles", KeyRound, "roles"],
       ["Safety", "/admin/safety", ShieldCheck, "safety"],
       ["System", "/admin/system", Database, "system"],
     ],
@@ -124,4 +127,12 @@ export function sectionFor(pathname: string): string {
   }
   if (pathname.startsWith("/portal/settings")) return "Account";
   return pathname.startsWith("/admin") ? "Staff console" : "Your staffing program";
+}
+
+export function adminHome(user: User) {
+  for (const group of adminGroups) {
+    const item = group.items.find((entry) => can(user, entry[3]));
+    if (item) return item[1];
+  }
+  return "/admin/dashboard";
 }
