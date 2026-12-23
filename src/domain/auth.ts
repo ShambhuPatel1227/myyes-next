@@ -1,9 +1,4 @@
-import type { User } from "./myyes";
-import type { PortalUser, Staff } from "@/api/admin-mock";
-
-/** Shared password for every sample account that has not set its own. */
-export const DEMO_PASSWORD = "Demo@2026";
-export const PASSWORD_MIN = 8;
+export const PASSWORD_MIN = 12;
 /** Link lifetimes from the inventory: portal invite 72 h, password reset 1 h, staff setup 7 days. */
 export const INVITE_HOURS = 72;
 export const RESET_HOURS = 1;
@@ -23,7 +18,8 @@ export function normalizeEmail(email: string) {
 }
 
 export function passwordProblem(password: string, confirm: string) {
-  if (password.length < PASSWORD_MIN) return "Password must be at least 8 characters.";
+  if (Array.from(password).length < PASSWORD_MIN) return "Password must be at least 12 characters.";
+  if (new TextEncoder().encode(password).length > 72) return "Password must be at most 72 bytes.";
   if (password !== confirm) return "Passwords do not match.";
   return null;
 }
@@ -101,71 +97,6 @@ export function staffNext(next: string | undefined, fragment?: string): string |
   });
   const rest = keep.toString();
   return rest ? `${path}?${rest}` : path;
-}
-
-export type PortalSignIn =
-  | { ok: false; error: string }
-  | { ok: true; record: PortalUser; user: User; clients: string[]; forceReset: boolean };
-
-/** Portal sign-in rules; `clients` lists the client ids this person can open. */
-export function portalSignIn(
-  input: { email: string; password: string },
-  db: { users: PortalUser[]; clients: { id: string; active?: boolean }[] },
-): PortalSignIn {
-  const email = normalizeEmail(input.email);
-  if (!email || !input.password) return { ok: false, error: "Email and password are required." };
-  const record = db.users.find((u) => u.email === email && u.status === "Active");
-  const expected = record ? (record.password ?? (record.token ? null : DEMO_PASSWORD)) : null;
-  if (!record || expected === null || input.password !== expected)
-    return { ok: false, error: "Invalid email or password." };
-  const multi = record.type !== "external";
-  const ids = multi ? (record.clients ?? [record.client]) : [record.client];
-  const clients = ids.filter((id) => db.clients.some((c) => c.id === id && c.active !== false));
-  if (multi && clients.length === 0)
-    return { ok: false, error: "No client portals are assigned to your account yet." };
-  if (!multi && clients.length === 0)
-    return { ok: false, error: "Client access changed. Please log in again." };
-  return {
-    ok: true,
-    record,
-    clients,
-    forceReset: Boolean(record.forceReset),
-    user: {
-      email: record.email,
-      name: `${record.first} ${record.last}`.trim(),
-      role: record.role,
-      area: "portal",
-      ...(record.pages ? { pages: record.pages } : {}),
-      ...(record.job ? { job: record.job } : {}),
-    },
-  };
-}
-
-export type StaffSignIn = { ok: false; error: string } | { ok: true; profile: Staff; user: User };
-
-/** Staff sign-in rules: active profiles only; a ticket viewer has no shared-password fallback. */
-export function staffSignIn(
-  input: { email: string; password: string },
-  staff: Staff[],
-): StaffSignIn {
-  const email = normalizeEmail(input.email);
-  if (!email || !input.password) return { ok: false, error: "Email and password are required." };
-  const profile = staff.find((s) => s.email === email && s.active);
-  if (!profile) return { ok: false, error: "Access denied. Your email is not authorized." };
-  const expected = profile.password ?? (profile.role === "ticket_viewer" ? null : DEMO_PASSWORD);
-  if (expected === null || input.password !== expected)
-    return { ok: false, error: "Invalid password." };
-  return {
-    ok: true,
-    profile,
-    user: {
-      email: profile.email,
-      name: profile.name,
-      role: profile.role,
-      area: "admin",
-      flags: profile.flags,
-    },
-  };
 }
 
 /** Copy of a record without some optional fields (exactOptionalPropertyTypes forbids `undefined`). */

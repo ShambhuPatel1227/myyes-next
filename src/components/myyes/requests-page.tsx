@@ -5,7 +5,7 @@ import { Link, useNavigate, useSearch } from "@/lib/navigation";
 import { ChevronLeft, ChevronRight, Clock, Plus, Search, Send } from "lucide-react";
 import { toast } from "sonner";
 import { NOW, type Ticket } from "@/api/mock";
-import { accounts, can, dateLabel } from "@/domain/myyes";
+import { sessionUser, can, dateLabel } from "@/domain/myyes";
 import {
   KIND_FEATURE,
   PAGE_SIZE,
@@ -54,11 +54,13 @@ export function Requests() {
   const search = useSearch();
   const navigate = useNavigate();
   const view = useLocationView();
-  const user = demo.client ?? accounts[0]!;
+  const user = sessionUser(demo.client);
   const me = user.name;
   const client = demo.db.clients.find((c) => c.name === demo.company);
   const kinds = Object.entries(KIND_FEATURE)
-    .filter(([, f]) => (!client || client.features.includes(f)) && can(user, f))
+    .filter(
+      ([, f]) => (user.platformRole || !client || client.features.includes(f)) && can(user, f),
+    )
     .map(([k]) => k);
   const canOrder = can(user, "write", { preview: demo.preview });
   const showScope = can(user, "manage") && !demo.preview && kinds.includes("New order");
@@ -85,7 +87,7 @@ export function Requests() {
     if (search.ticket || Object.keys(search).length || window.innerWidth < 761 || !list[0]) return;
     navigate({ to: ".", search: { ticket: list[0].id }, replace: true });
   }, [search, list, navigate]);
-  const canRequest = kinds.some((k) => k !== "New order" || canOrder);
+  const canRequest = !demo.preview && can(user, "new-request");
   return (
     <>
       <PageHeading
@@ -227,14 +229,15 @@ function RequestDetail({
   const demo = useDemo();
   const search = useSearch();
   const navigate = useNavigate();
-  const user = demo.client ?? accounts[0]!;
+  const user = sessionUser(demo.client);
   const [problem, setProblem] = useState("");
   const [message, setMessage] = useState("");
   useEffect(() => {
     setProblem("");
     setMessage("");
   }, [ticket.id]);
-  const canReply = canReplyTo(ticket, { me: user.name, preview: demo.preview, scope });
+  const canReply =
+    can(user, "reply") && canReplyTo(ticket, { me: user.name, preview: demo.preview, scope });
   const tab = search.tab === "conversation" ? "conversation" : "overview";
   const publicEvents = (ticket.events ?? []).filter((e) => e.public);
   const setTab = (t: string) =>

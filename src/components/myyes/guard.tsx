@@ -1,13 +1,16 @@
 "use client";
 
 import { useHref, useHydrated, useNavigate, usePath, useSearch } from "@/lib/navigation";
-import { Suspense, useEffect, type ReactNode } from "react";
+import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { useDemo } from "./context";
 import { AccessDenied } from "./access-denied";
 import { Shell } from "./shell";
 import { useLocationView } from "./use-location";
+import { ApiError, restoreSession } from "@/api/platform";
 import { siteOfLink } from "@/domain/access";
-import { can } from "@/domain/myyes";
+import { adminHome } from "./nav";
+import { clientFromProfile, staffFromProfile } from "@/domain/roles";
+import { can, mayPreviewClient } from "@/domain/myyes";
 import { toast } from "sonner";
 const portalKeys: Record<string, string> = {
   "safety-resources": "safety_resources",
@@ -50,17 +53,20 @@ export function AreaLayout({ admin = false, children }: { admin?: boolean; child
     "setup-password",
   ].includes(page);
   const capability = admin ? (adminKeys[page] ?? page) : (portalKeys[page] ?? page);
-  const portalClient = demo.db.clients.find((c) => c.name === demo.company);
-  const featureOn =
-    admin ||
-    !portalClient ||
-    ["dashboard", "select-client"].includes(page) ||
-    portalClient.features.includes(capability);
+  const action =
+    path === "/portal/orders/new"
+      ? "new-order"
+      : path.endsWith("/release")
+        ? "release"
+        : path === "/portal/requests/new"
+          ? "new-request"
+          : null;
   const allowed =
     publicPage ||
     Boolean(
       user &&
-      featureOn &&
+      user.platformRole &&
+      (!action || (!demo.preview && can(user, action))) &&
       (page === "select-client" ||
         can(user, capability, { preview: demo.preview || demo.operational })),
     );
@@ -98,10 +104,84 @@ export function AreaLayout({ admin = false, children }: { admin?: boolean; child
     // one entry per page opened
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, title, user?.email, allowed, denied]);
+  const [checked, setChecked] = useState(false);
+  const [problem, setProblem] = useState(false);
+  const looking = hydrated && !publicPage && !user && !checked;
+  const { setStaff, setClient, setCompany, setPreview, setOperational, company, operational } =
+    demo;
+  const previewing = demo.preview || demo.operational;
+  useEffect(() => {
+    if (!hydrated || publicPage) return;
+    let here = true;
+    let running = false;
+    const check = async () => {
+      if (running) return;
+      running = true;
+      try {
+        const profile = await restoreSession();
+        if (!here) return;
+        if (!profile) {
+          setStaff(null);
+          setClient(null);
+          setPreview(false);
+          setOperational(false);
+        } else if (profile.userType === "staff") {
+          const staff = staffFromProfile(profile);
+          setStaff(staff);
+          if (!previewing) setClient(null);
+          if (
+            previewing &&
+            (!mayPreviewClient(staff, company) ||
+              (operational && !can(staff, "operational-preview")))
+          ) {
+            setClient(null);
+            setPreview(false);
+            setOperational(false);
+          }
+        } else {
+          setStaff(null);
+          setPreview(false);
+          setOperational(false);
+          setClient(clientFromProfile(profile));
+          setCompany(profile.company);
+        }
+        setProblem(false);
+      } catch (error) {
+        if (here && !(error instanceof ApiError && error.status === 401)) setProblem(true);
+      } finally {
+        running = false;
+        if (here) setChecked(true);
+      }
+    };
+    if (looking || user?.email) void check();
+    window.addEventListener("focus", check);
+    window.addEventListener("myyes-recheck", check);
+    const timer = window.setInterval(check, 60000);
+    return () => {
+      here = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", check);
+      window.removeEventListener("myyes-recheck", check);
+    };
+  }, [
+    hydrated,
+    publicPage,
+    previewing,
+    looking,
+    user?.email,
+    path,
+    setStaff,
+    setClient,
+    setCompany,
+    setPreview,
+    setOperational,
+    company,
+    operational,
+  ]);
   useEffect(() => {
     // During a move between areas this layout can still be mounted on the other area's path.
     if (!path.startsWith(admin ? "/admin" : "/portal")) return;
-    if (!hydrated || publicPage) return;
+    if (!hydrated || publicPage || looking || problem) return;
     if (!user) {
       // Keep the page they asked for; sign-in only honours safe destinations.
       navigate({
@@ -111,15 +191,35 @@ export function AreaLayout({ admin = false, children }: { admin?: boolean; child
       });
       return;
     }
-    if (!allowed && admin) {
+    if (!allowed && admin && adminHome(user) !== path) {
       toast.error("You do not have access to this page.");
       navigate({
-        to: user.role === "ticket_viewer" ? "/admin/orders" : "/admin/dashboard",
+        to: adminHome(user),
         replace: true,
       });
     }
-  }, [hydrated, publicPage, user, allowed, admin, navigate, path, href]);
-  if (publicPage || (page === "select-client" && allowed)) return children;
+  }, [hydrated, publicPage, looking, problem, user, allowed, admin, navigate, path, href]);
+  if (publicPage) return children;
+  if (problem)
+    return (
+      <div className="app-loading">
+        Could not verify your session.
+        <button onClick={() => window.location.reload()}>Retry</button>
+      </div>
+    );
+  if (page === "select-client" && allowed) return children;
+  if (admin && user && !allowed && path === adminHome(user))
+    return (
+      <Shell admin>
+        <section className="access-denied" aria-labelledby="no-access-title">
+          <h1 id="no-access-title">You don't have access to any pages yet.</h1>
+          <p>
+            You are signed in as {user.email} ({user.roleName ?? user.role}). Ask a Super Admin to
+            give you a role or permissions.
+          </p>
+        </section>
+      </Shell>
+    );
   if (hydrated && denied)
     return (
       <Shell>

@@ -1,5 +1,6 @@
 "use client";
 
+import { PlatformUsers } from "./platform-users";
 import { useState } from "react";
 import { useNavigate } from "@/lib/navigation";
 import { ArrowLeft, Download, Eye, Plus, Search } from "lucide-react";
@@ -15,7 +16,7 @@ import {
   type PortalUser,
 } from "@/api/admin-mock";
 import { NOW } from "@/api/mock";
-import { accounts, can, type Role } from "@/domain/myyes";
+import { mayPreviewClient, previewUser, can, type Role } from "@/domain/myyes";
 import { toCsv } from "@/domain/admin";
 import { addHours, INVITE_HOURS } from "@/domain/auth";
 import { useDemo } from "./context";
@@ -54,9 +55,7 @@ export function AdminClients() {
   const manage = can(staff, "manage-clients");
   const clients = scopeClients(db, staff);
   const detail = clients.find((c) => c.id === f.client);
-  const mayPreview = (c: Client) =>
-    staff.role === "super_admin" ||
-    db.assignments.some((a) => a.client === c.id && a.staff === staff.email && a.preview);
+  const mayPreview = (c: Client) => mayPreviewClient(staff, c.name);
   if (detail)
     return (
       <>
@@ -242,7 +241,7 @@ function PreviewLauncher({ client, onClose }: { client: Client | null; onClose: 
           }));
           demo.log("admin", "preview.start", client.name, { mode, minutes, scope });
           demo.setCompany(client.name);
-          demo.setClient(accounts[0] ?? null);
+          demo.setClient(previewUser(staff, allowed));
           demo.setPreview(mode === "read_only");
           demo.setOperational(mode === "operational");
           onClose();
@@ -745,7 +744,7 @@ function ClientDetail({
         tabs={[
           ["overview", "Overview"],
           ["staff", "Staff & Access"],
-          ["users", "Portal Users"],
+          ...(can(staff, "users") ? [["users", "Portal Users"] as [string, string]] : []),
           ["locations", "Locations"],
           ["timeline", "Client 360"],
         ]}
@@ -962,7 +961,10 @@ function ClientDetail({
           </Section>
         </>
       )}
-      {tab === "users" && (
+      {tab === "users" && can(staff, "users") && staff.platformRole && (
+        <PlatformUsers company={client.name} />
+      )}
+      {tab === "users" && !staff.platformRole && (
         <Section title="Portal Users" action={<Badge>{users.length} users</Badge>}>
           <DataTable
             label="Portal users"
@@ -1131,48 +1133,52 @@ function ClientDetail({
               })}
             />
           </Section>
-          <Section title="User location scope" subtitle="Which sites each portal user can see.">
-            <DataTable
-              label="User location scope"
-              empty="No portal users yet."
-              head={["User", "Role", "Scope"]}
-              rows={users.map((u) => ({
-                key: u.id,
-                cells: [
-                  <strong>
-                    {u.first} {u.last}
-                  </strong>,
-                  u.role === "admin" ? "Client Admin" : "Client Viewer",
-                  manageUsers ? (
-                    <select
-                      aria-label={`Location scope for ${u.first} ${u.last}`}
-                      value={u.scope}
-                      onChange={(e) => {
-                        setUser(
-                          u.id,
-                          { scope: e.target.value as PortalUser["scope"] },
-                          "user.location_scope",
-                        );
-                        toast.success("Location scope updated");
-                      }}
-                    >
-                      <option value="all">All locations</option>
-                      <option value="selected">Selected locations</option>
-                      <option value="one">One location</option>
-                      <option value="none">No locations</option>
-                    </select>
-                  ) : (
-                    {
-                      all: "All locations",
-                      selected: "Selected locations",
-                      one: "One location",
-                      none: "No locations",
-                    }[u.scope]
-                  ),
-                ],
-              }))}
-            />
-          </Section>
+          {staff.platformRole ? (
+            can(staff, "users") && <PlatformUsers company={client.name} />
+          ) : (
+            <Section title="User location scope" subtitle="Which sites each portal user can see.">
+              <DataTable
+                label="User location scope"
+                empty="No portal users yet."
+                head={["User", "Role", "Scope"]}
+                rows={users.map((u) => ({
+                  key: u.id,
+                  cells: [
+                    <strong>
+                      {u.first} {u.last}
+                    </strong>,
+                    u.role === "admin" ? "Client Admin" : "Client Viewer",
+                    manageUsers ? (
+                      <select
+                        aria-label={`Location scope for ${u.first} ${u.last}`}
+                        value={u.scope}
+                        onChange={(e) => {
+                          setUser(
+                            u.id,
+                            { scope: e.target.value as PortalUser["scope"] },
+                            "user.location_scope",
+                          );
+                          toast.success("Location scope updated");
+                        }}
+                      >
+                        <option value="all">All locations</option>
+                        <option value="selected">Selected locations</option>
+                        <option value="one">One location</option>
+                        <option value="none">No locations</option>
+                      </select>
+                    ) : (
+                      {
+                        all: "All locations",
+                        selected: "Selected locations",
+                        one: "One location",
+                        none: "No locations",
+                      }[u.scope]
+                    ),
+                  ],
+                }))}
+              />
+            </Section>
+          )}
         </>
       )}
       {tab === "timeline" && <ClientTimeline client={client} />}

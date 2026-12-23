@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { AdminUsers } from "@/components/myyes/admin-users";
+import { PlatformUsers } from "@/components/myyes/platform-users";
 import { pageMeta } from "@/lib/metadata";
 
 export const metadata: Metadata = pageMeta({
@@ -8,5 +8,5 @@ export const metadata: Metadata = pageMeta({
 });
 
 export default function Page() {
-  return <AdminUsers />;
+  return <PlatformUsers />;
 }

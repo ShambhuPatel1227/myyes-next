@@ -2,9 +2,7 @@ import { describe, expect, it } from "vitest";
 import { seedAdmin } from "@/api/admin-mock";
 import { FUTURE_COMP, futureAssociates, futureReqs } from "@/api/future-comp";
 import { NOW, associates, seedTickets } from "@/api/mock";
-import { portalSignIn, staffSignIn } from "@/domain/auth";
 import { forClient, jobNo, jobStatus, nextJobId } from "@/domain/job-orders";
-import { accounts } from "@/domain/myyes";
 import { dueState } from "@/domain/response-time";
 
 describe("Future Comp sample data", () => {
@@ -39,13 +37,9 @@ describe("Future Comp sample data", () => {
     );
     for (const l of ["green", "yellow", "red", "done"]) expect(lights).toContain(l);
   });
-  it("lets every sample account sign in", () => {
-    for (const a of accounts) {
-      const input = { email: a.email, password: "Demo@2026" };
-      const r =
-        a.area === "admin" ? staffSignIn(input, seedAdmin.staff) : portalSignIn(input, seedAdmin);
-      expect(r.ok, a.email).toBe(true);
-    }
+  it("does not store passwords in local records", () => {
+    for (const record of [...seedAdmin.staff, ...seedAdmin.users])
+      expect(record).not.toHaveProperty("password");
   });
 });
 

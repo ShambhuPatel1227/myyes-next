@@ -40,7 +40,7 @@ export function AdminAdoption() {
   const [adding, setAdding] = useState(false);
   const staff = demo.staff;
   if (!staff) return null;
-  const everyone = staff.role === "super_admin" || staff.role === "executive";
+  const everyone = staff.allClients;
   const branch = demo.db.staff.find((s) => s.email === staff.email)?.branch;
   const all = adoptionRows({
     clients: everyone ? demo.db.clients : scopeClients(demo.db, staff),

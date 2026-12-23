@@ -230,3 +230,18 @@ export const WORKER_OUTCOME_LABELS: Record<string, string> = {
   scheduled: "Scheduled",
   confirmed_assignment: "Assignment confirmed",
 };
+
+export function requestCapability(kind: string) {
+  switch (kind) {
+    case "Question":
+      return "reply";
+    case "New order":
+      return "new-order";
+    case "Named workers":
+      return "worker-request";
+    case "Associate request":
+      return "associate-request";
+    default:
+      return "";
+  }
+}

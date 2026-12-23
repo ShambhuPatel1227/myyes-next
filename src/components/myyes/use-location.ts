@@ -28,18 +28,27 @@ export const locationPages = [
 export function useLocationView() {
   const demo = useDemo();
   const search = useSearch();
-  const record = demo.client
-    ? demo.db.users.find((u) => u.email === demo.client?.email)
-    : undefined;
+  const record =
+    demo.client && !demo.client.platformRole
+      ? demo.db.users.find((u) => u.email === demo.client?.email)
+      : undefined;
   const client = demo.db.clients.find((c) => c.name === demo.company);
   const all = demo.db.locations.filter((l) => l.client === client?.id && l.active);
-  const mode = !demo.preview && record && record.scope !== "all" ? record.scope : ("all" as const);
+  const mode = demo.client?.sites
+    ? "selected"
+    : !demo.preview && record && record.scope !== "all"
+      ? record.scope
+      : ("all" as const);
   const allowed =
     mode === "all"
       ? all
       : mode === "none"
         ? []
-        : all.filter((l) => record?.locations?.includes(l.id));
+        : all.filter((l) =>
+            demo.client?.sites
+              ? demo.client.sites.includes(l.name)
+              : record?.locations?.includes(l.id),
+          );
   const selected =
     search.location && allowed.some((l) => l.name === search.location) ? search.location : null;
   const names = selected ? [selected] : mode === "all" ? null : allowed.map((l) => l.name);
@@ -62,9 +71,10 @@ export function useSwitchClient() {
   const navigate = useNavigate();
   const openHref = useOpenHref();
   const busy = useRef(false);
-  const record = demo.client
-    ? demo.db.users.find((u) => u.email === demo.client?.email)
-    : undefined;
+  const record =
+    demo.client && !demo.client.platformRole
+      ? demo.db.users.find((u) => u.email === demo.client?.email)
+      : undefined;
   const multi = Boolean(record && record.type !== "external");
   const ids = record && multi ? (record.clients ?? [record.client]) : [];
   const clients = multi ? demo.db.clients.filter((c) => ids.includes(c.id) && c.active) : null;

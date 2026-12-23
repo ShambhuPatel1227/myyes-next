@@ -10,8 +10,24 @@ npm run build && npm start
 npm run lint && npm run typecheck && npm test
 ```
 
-Sample accounts are listed on the sign-in pages (`/portal/login`, `/admin/login`). All data is
-fictional and lives in memory: a full page reload signs you out and resets it.
+## Authentication and access
+
+Run the platform migrations through 008 before deploying the API, then deploy this frontend.
+Clients (`/portal/login`) and YES staff (`/admin/login`) both use their platform email and password.
+Each person then lands on the first page their role can open. There is no local sign-in fallback.
+
+- Set `NEXT_PUBLIC_API_URL` at build time. Its default is `http://localhost:3001/api/v1`.
+  The API's `APP_URL` and `CORS_ORIGIN` must match the frontend origin. Use HTTPS in production.
+  Configure trusted proxies per the backend guide for per-visitor throttling.
+- The Next.js session handler holds the rotating refresh token in an HttpOnly cookie.
+  Access tokens stay in memory. The provider clears account state and platform query caches on logout.
+- The area guard reads `/me` and `/access/scope`. Navigation and actions use the effective
+  modules and permission keys from the platform. Assign existing screen keys on permission rows. Role administration
+  follows the API's Super Admin policy.
+- Account directories and role management use platform APIs. Operational records, reports,
+  governance inventories and preview content still use the existing in-memory datasets.
+  Client and site names connect that content to platform scope. Never use these datasets
+  or frontend visibility checks to authorize server operations.
 
 ## Layout
 
@@ -20,7 +36,7 @@ fictional and lives in memory: a full page reload signs you out and resets it.
 | `src/app`                             | Routes. Pages are thin: metadata plus one screen component |
 | `src/components/myyes`                | The screens and the shell                                  |
 | `src/domain`                          | Business rules as pure functions, with tests in `src/test` |
-| `src/api`                             | Sample data, to be replaced by live services               |
+| `src/api`                             | Platform service and local business data               |
 | `src/lib/navigation.tsx`, `search.ts` | Links, typed URL filters and the unsaved-form warning      |
 | `src/proxy.ts`                        | Redirects from older addresses                             |
 

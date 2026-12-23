@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { NOW, type Associate, type Ticket } from "@/api/mock";
-import { accounts, can, dateLabel } from "@/domain/myyes";
+import { sessionUser, can, dateLabel } from "@/domain/myyes";
 import { emptyOrder } from "@/domain/order-intake";
 import { clientOrders } from "@/domain/portal-orders";
 import { QUESTION_HELD } from "@/domain/questions";
@@ -33,7 +33,7 @@ import {
   workerRequestProblems,
   type RequestType,
 } from "@/domain/request-intake";
-import { KIND_FEATURE } from "@/domain/requests";
+import { requestCapability, KIND_FEATURE } from "@/domain/requests";
 import { jobNo } from "@/domain/job-orders";
 import { useRequisitions, useWorkspace } from "./use-data";
 import { useDemo } from "./context";
@@ -417,7 +417,7 @@ function WorkerRequestForm({ onCancel }: { onCancel: () => void }) {
     .filter((o) => o.status === "Open")
     .sort((a, b) => b.opened.localeCompare(a.opened));
   const save = useAfterSave();
-  const [first0, ...rest] = (demo.client?.name ?? accounts[0]!.name).split(" ");
+  const [first0, ...rest] = sessionUser(demo.client).name.split(" ");
   const [query, setQuery] = useState("");
   const [ids, setIds] = useState<string[]>(
     people.some((a) => a.id === search.associate) ? [search.associate!] : [],
@@ -724,10 +724,9 @@ export function NewRequestPage() {
   const search = useSearch();
   const navigate = useNavigate();
   const view = useLocationView();
-  const user = demo.client ?? accounts[0]!;
-  const client = demo.db.clients.find((c) => c.name === demo.company);
+  const user = sessionUser(demo.client);
   const kinds = Object.entries(KIND_FEATURE)
-    .filter(([, f]) => (!client || client.features.includes(f)) && can(user, f))
+    .filter(([kind]) => can(user, requestCapability(kind)))
     .map(([k]) => k);
   const held = Boolean(
     view.selected &&

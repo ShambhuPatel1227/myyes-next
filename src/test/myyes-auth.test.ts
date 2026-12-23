@@ -1,112 +1,48 @@
 import { describe, expect, it } from "vitest";
-import { seedAdmin } from "@/api/admin-mock";
 import {
   addHours,
-  DEMO_PASSWORD,
+  normalizeEmail,
   passwordProblem,
   portalNext,
-  portalSignIn,
   staffNext,
-  staffSignIn,
   tokenExpired,
-  without,
 } from "@/domain/auth";
+import {
+  platformProfile,
+  platformTokens,
+  browserSession,
+  platformScope,
+} from "@/domain/platform-contract";
+import { can, sessionUser } from "@/domain/myyes";
 
-const db = { users: seedAdmin.users, clients: seedAdmin.clients };
-
-describe("portal sign-in", () => {
-  it("trims and lowercases the email", () => {
-    const r = portalSignIn({ email: "  Client-Admin@Example.test ", password: DEMO_PASSWORD }, db);
-    expect(r.ok && r.user.email).toBe("client-admin@example.test");
-  });
-  it("needs both fields", () => {
-    expect(portalSignIn({ email: "", password: "x" }, db)).toEqual({
-      ok: false,
-      error: "Email and password are required.",
-    });
-  });
-  it("gives one message for unknown, inactive, pending and wrong password", () => {
-    const tries = [
-      ["nobody@example.test", DEMO_PASSWORD],
-      ["nora.pratt@example.test", DEMO_PASSWORD],
-      ["caleb.ortiz@example.test", DEMO_PASSWORD],
-      ["client-admin@example.test", "wrong"],
-    ];
-    for (const [email = "", password = ""] of tries)
-      expect(portalSignIn({ email, password }, db)).toEqual({
-        ok: false,
-        error: "Invalid email or password.",
-      });
-  });
-  it("uses a password set through a link instead of the demo password", () => {
-    const users = seedAdmin.users.map((u) =>
-      u.email === "client-admin@example.test" ? { ...u, password: "NewPass#1" } : u,
-    );
+describe("API session contract", () => {
+  it("normalizes only the email", () =>
+    expect(normalizeEmail("  User@EXAMPLE.test ")).toBe("user@example.test"));
+  it("does not accept an empty token response", () =>
+    expect(platformTokens.safeParse({}).success).toBe(false));
+  it("rejects access without a refresh token", () =>
     expect(
-      portalSignIn(
-        { email: "client-admin@example.test", password: DEMO_PASSWORD },
-        { ...db, users },
-      ).ok,
-    ).toBe(false);
+      platformTokens.safeParse({
+        accessToken: crypto.randomUUID(),
+        expiresIn: 900,
+        tokenType: "Bearer",
+      }).success,
+    ).toBe(false));
+  it("requires a positive lifetime", () =>
     expect(
-      portalSignIn({ email: "client-admin@example.test", password: "NewPass#1" }, { ...db, users })
-        .ok,
-    ).toBe(true);
-  });
-  it("flags a forced reset and lists an internal user's clients", () => {
-    const users = seedAdmin.users.map((u) =>
-      u.email === "client-admin@example.test" ? { ...u, forceReset: true } : u,
-    );
-    const forced = portalSignIn(
-      { email: "client-admin@example.test", password: DEMO_PASSWORD },
-      { ...db, users },
-    );
-    expect(forced.ok && forced.forceReset).toBe(true);
-    const internal = portalSignIn({ email: "internal@example.test", password: DEMO_PASSWORD }, db);
-    expect(internal.ok && internal.clients).toEqual(["northwind", "bluebird"]);
-  });
-  it("refuses an internal user with no client portals", () => {
-    const users = seedAdmin.users.map((u) =>
-      u.email === "internal@example.test" ? { ...u, clients: [] } : u,
-    );
-    expect(
-      portalSignIn({ email: "internal@example.test", password: DEMO_PASSWORD }, { ...db, users }),
-    ).toEqual({
-      ok: false,
-      error: "No client portals are assigned to your account yet.",
-    });
-  });
-});
-
-describe("staff sign-in", () => {
-  it("refuses emails without an active staff profile", () => {
-    expect(
-      staffSignIn({ email: "client-admin@example.test", password: DEMO_PASSWORD }, seedAdmin.staff),
-    ).toEqual({
-      ok: false,
-      error: "Access denied. Your email is not authorized.",
-    });
-  });
-  it("says Invalid password for a wrong password", () => {
-    expect(
-      staffSignIn({ email: "super_admin@example.test", password: "nope" }, seedAdmin.staff),
-    ).toEqual({
-      ok: false,
-      error: "Invalid password.",
-    });
-  });
-  it("gives a ticket viewer no shared-password fallback", () => {
-    const staff = seedAdmin.staff.map((s) =>
-      s.role === "ticket_viewer" ? without(s, "password") : s,
-    );
-    expect(
-      staffSignIn({ email: "ticket_viewer@example.test", password: DEMO_PASSWORD }, staff).ok,
-    ).toBe(false);
-    expect(
-      staffSignIn({ email: "ticket_viewer@example.test", password: DEMO_PASSWORD }, seedAdmin.staff)
-        .ok,
-    ).toBe(true);
-  });
+      browserSession.safeParse({ session: { accessToken: crypto.randomUUID(), expiresIn: 0 } })
+        .success,
+    ).toBe(false));
+  it("allows explicit signed out state", () =>
+    expect(browserSession.parse({ session: null })).toEqual({ session: null }));
+  it("rejects a partial user response", () =>
+    expect(platformProfile.safeParse({ role: { code: "super_admin" } }).success).toBe(false));
+  it("requires scope information", () =>
+    expect(platformScope.safeParse({ clients: [] }).success).toBe(false));
+  it("denies anonymous actions", () => expect(can(null, "dashboard")).toBe(false));
+  it("never substitutes a default account", () => expect(() => sessionUser(null)).toThrow());
+  it("rejects passwords exceeding the backend byte limit", () =>
+    expect(passwordProblem("é".repeat(37), "é".repeat(37))).toContain("72 bytes"));
 });
 
 describe("continue-to links", () => {
@@ -141,7 +77,7 @@ describe("link tokens and passwords", () => {
     expect(tokenExpired(undefined, "2030-01-01T00:00:00Z")).toBe(false);
   });
   it("uses the inventory's password messages", () => {
-    expect(passwordProblem("short", "short")).toBe("Password must be at least 8 characters.");
-    expect(passwordProblem("longenough", "other123")).toBe("Passwords do not match.");
+    expect(passwordProblem("short", "short")).toBe("Password must be at least 12 characters.");
+    expect(passwordProblem("longenough12", "other123")).toBe("Passwords do not match.");
   });
 });

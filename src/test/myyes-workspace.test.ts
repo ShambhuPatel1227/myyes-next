@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { seedAdmin } from "@/api/admin-mock";
 import { NOW, seedTickets } from "@/api/mock";
-import { accounts, can } from "@/domain/myyes";
+import { withGrants } from "./access-fixture";
+import { can } from "@/domain/myyes";
 import {
   buildOrders,
   buildRequests,
@@ -82,27 +83,17 @@ describe("quick filters", () => {
 });
 
 describe("who sees and does what", () => {
-  const person = (role: string) => accounts.find((a) => a.role === role && a.area === "admin")!;
-  it("opens for every staff role", () => {
-    for (const r of ["super_admin", "executive", "account_manager", "support", "ticket_viewer"])
-      expect(can(person(r), "workspace"), r).toBe(true);
+  it("requires the workspace grant even for a familiar role", () => {
+    expect(can({ ...withGrants(), role: "super_admin" }, "workspace")).toBe(false);
+    expect(can(withGrants("workspace"), "workspace")).toBe(true);
   });
-  it("support sees and acts on assigned work only; a ticket viewer never sees orders", () => {
-    const sam = { name: "Sam Ortiz", role: "support" };
-    expect(visibleWork(work, sam)).toHaveLength(0);
-    const given = work.map((o) => (o.id === "ORD-1120" ? { ...o, assignee: "Sam Ortiz" } : o));
-    expect(visibleWork(given, sam).map((o) => o.id)).toEqual(["ORD-1120"]);
-    expect(
-      canActOn(
-        sam,
-        given.find((o) => o.id === "ORD-1120")!,
-      ),
-    ).toBe(true);
-    expect(canActOn(sam, { assignee: "Priya Shah" })).toBe(false);
-    const viewer = { name: "Tom Reyes", role: "ticket_viewer" };
-    expect(visibleWork(work, viewer).some((o) => o.request === "New order")).toBe(false);
-    expect(canActOn(viewer, { assignee: "Tom Reyes" })).toBe(false);
-    expect(canActOn({ name: "Elena Marsh", role: "executive" }, { assignee: "" })).toBe(false);
+  it("keeps scoped work read-only until edit permission is granted", () => {
+    const reader = withGrants("workspace");
+    expect(visibleWork(work, null)).toEqual([]);
+    expect(visibleWork(work, withGrants())).toEqual([]);
+    expect(visibleWork(work, reader)).toEqual(work);
+    expect(canActOn(reader, { assignee: reader.name })).toBe(false);
+    expect(canActOn(withGrants("orders-act"), { assignee: "" })).toBe(true);
   });
   it("offers the client's branch as owners", () => {
     const fc = seedAdmin.clients.find((c) => c.id === "futurecomp");

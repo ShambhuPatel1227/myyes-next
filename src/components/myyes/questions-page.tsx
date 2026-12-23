@@ -5,7 +5,7 @@ import { Link, useNavigate, useSearch } from "@/lib/navigation";
 import { FileText, Plus, Send, TriangleAlert, X } from "lucide-react";
 import { toast } from "sonner";
 import { NOW, type Invoice } from "@/api/mock";
-import { accounts, can, dateLabel } from "@/domain/myyes";
+import { sessionUser, can, dateLabel } from "@/domain/myyes";
 import {
   QUESTION_CATEGORIES,
   QUESTION_HELD,
@@ -47,7 +47,7 @@ export function QuestionForm({
   const search = useSearch();
   const navigate = useNavigate();
   const view = useLocationView();
-  const user = demo.client ?? accounts[0]!;
+  const user = sessionUser(demo.client);
   const client = demo.db.clients.find((c) => c.name === demo.company);
   const canInvoices = (!client || client.features.includes("invoices")) && can(user, "invoices");
   const lines = useMemo(() => {
@@ -277,7 +277,7 @@ export function QuestionForm({
 export function Questions() {
   const demo = useDemo();
   const view = useLocationView();
-  const user = demo.client ?? accounts[0]!;
+  const user = sessionUser(demo.client);
   const client = demo.db.clients.find((c) => c.name === demo.company);
   const canInvoices = (!client || client.features.includes("invoices")) && can(user, "invoices");
   const held =

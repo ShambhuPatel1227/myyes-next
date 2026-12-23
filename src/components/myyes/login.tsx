@@ -3,35 +3,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useSignInMotion } from "./motion";
 import { Link, useNavigate, useOpenHref, useSearch } from "@/lib/navigation";
-import {
-  ArrowLeft,
-  ArrowRight,
-  ArrowUpRight,
-  Eye,
-  EyeOff,
-  Users,
-  Building2,
-  ChevronDown,
-  ShieldCheck,
-  Search,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Eye, EyeOff, Building2, Search } from "lucide-react";
 import { portalHome } from "@/domain/access";
-import { accounts } from "@/domain/myyes";
-import { lockout } from "@/domain/features";
-import { NOW } from "@/api/mock";
-import {
-  addHours,
-  DEMO_PASSWORD,
-  normalizeEmail,
-  portalNext,
-  portalSignIn,
-  readPasswords,
-  RESET_HOURS,
-  staffNext,
-  staffSignIn,
-  tokenExpired,
-  without,
-} from "@/domain/auth";
+import { normalizeEmail, portalNext, staffNext, readPasswords } from "@/domain/auth";
+import { passwordRequest, signInProblem, signInWithPassword } from "@/api/platform";
+import { clientFromProfile } from "@/domain/roles";
+import { adminHome } from "./nav";
+import { staffFromProfile } from "@/domain/roles";
 import { useDemo } from "./context";
 import { useSwitchClient } from "./use-location";
 import { Wordmark } from "./shell";
@@ -44,8 +22,10 @@ export function Login({ admin = false }: { admin?: boolean }) {
   const search = useSearch();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [remember, setRemember] = useState(false);
   const [show, setShow] = useState(false);
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   const [info, setInfo] = useState("");
   const pageRef = useRef<HTMLDivElement>(null);
   useSignInMotion(pageRef);
@@ -55,110 +35,34 @@ export function Login({ admin = false }: { admin?: boolean }) {
     // The page can remount while a fresh sign-in moves on; only act if we are still here.
     if (!signedIn || !window.location.pathname.endsWith("/login")) return;
     navigate({
-      to: admin
-        ? signedIn.role === "ticket_viewer"
-          ? "/admin/orders"
-          : "/admin/dashboard"
-        : portalHome(signedIn).path,
+      to: admin ? adminHome(signedIn) : portalHome(signedIn).path,
       replace: true,
     });
     // only on arrival
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const fail = (message: string, recent: number[], who: string) => {
-    const failures = [...recent, Date.now()];
-    demo.setUi((u) => ({ ...u, failures }));
-    demo.log(admin ? "admin" : "client", "login_failed", who, {}, who || "Unknown");
-    setError(
-      failures.length >= 5
-        ? admin
-          ? "Too many login attempts. Please try again in a few minutes."
-          : "Too many login attempts. Please try again in 15 minutes."
-        : message,
-    );
-  };
-  const jobOf = (who: string) => demo.db.users.find((u) => u.email === who)?.job;
-  const samples = accounts
-    .map((a, i) => ({ ...a, main: i < 6 }))
-    .filter((a) => a.area === (admin ? "admin" : "portal"));
-  const sample = (a: (typeof samples)[number]) => (
-    <div key={a.email}>
-      <span>
-        <strong>{a.name}</strong>
-        <small>{a.email}</small>
-        <small>{jobOf(a.email) ?? a.role.replaceAll("_", " ")}</small>
-      </span>
-      <button
-        type="button"
-        onClick={() => {
-          setEmail(a.email);
-          setPassword(DEMO_PASSWORD);
-          setError("");
-        }}
-      >
-        Fill
-        <ArrowUpRight size={13} />
-      </button>
-    </div>
-  );
-  const submit = () => {
+  const submit = async () => {
+    if (busy) return;
+    if (!normalizeEmail(email) || !password) return setError("Email and password are required.");
+    setBusy(true);
     setError("");
-    const lock = lockout(demo.ui.failures, Date.now());
-    if (lock.locked) {
-      setError(
-        admin
-          ? "Too many login attempts. Please try again in a few minutes."
-          : "Too many login attempts. Please try again in 15 minutes.",
-      );
-      return;
-    }
-    const who = normalizeEmail(email);
-    if (admin) {
-      const result = staffSignIn({ email, password }, demo.db.staff);
-      if (!result.ok) {
-        if (result.error.startsWith("Email and password")) return setError(result.error);
-        return fail(result.error, lock.recent, who);
+    try {
+      const profile = await signInWithPassword(normalizeEmail(email), password, admin, remember);
+      if (admin) {
+        const staff = staffFromProfile(profile);
+        demo.setStaff(staff);
+        openHref(staffNext(search.next) ?? adminHome(staff));
+      } else {
+        const client = clientFromProfile(profile);
+        demo.setCompany(profile.company);
+        demo.setClient(client);
+        openHref(portalNext(search.next) ?? portalHome(client).path);
       }
-      demo.setStaff(result.user);
-      demo.log("admin", "admin_login", result.user.email, {}, result.user.name);
-      const hash = typeof window === "undefined" ? "" : window.location.hash.slice(1);
-      const next = staffNext(search.next, hash);
-      if (next) return openHref(next);
-      return navigate({
-        to: result.user.role === "ticket_viewer" ? "/admin/orders" : "/admin/dashboard",
-      });
+    } catch (error) {
+      setError(signInProblem(error));
+    } finally {
+      setBusy(false);
     }
-    const result = portalSignIn({ email, password }, demo.db);
-    if (!result.ok) {
-      if (result.error.startsWith("Email and password")) return setError(result.error);
-      if (result.error.startsWith("Invalid")) return fail(result.error, lock.recent, who);
-      return setError(result.error);
-    }
-    if (result.forceReset) {
-      const token = `reset-${result.record.id.toLowerCase()}-${Date.now().toString(36)}`;
-      demo.setDb((d) => ({
-        ...d,
-        users: d.users.map((u) =>
-          u.id === result.record.id
-            ? { ...u, resetToken: token, resetExpires: addHours(NOW, RESET_HOURS) }
-            : u,
-        ),
-      }));
-      toast.info("Your administrator requires you to reset your password.");
-      return navigate({ to: "/portal/reset-password/$token", params: { token } });
-    }
-    demo.setClient(result.user);
-    demo.log("client", "login", result.user.email, {}, result.user.name);
-    if (result.clients.length > 1)
-      return navigate({
-        to: "/portal/select-client",
-        search: search.next ? { next: search.next } : {},
-      });
-    const clientName = demo.db.clients.find((c) => c.id === result.clients[0])?.name;
-    if (clientName) demo.setCompany(clientName);
-    const next = portalNext(search.next);
-    if (next) return openHref(next);
-    return navigate({ to: portalHome(result.user).path });
   };
   return (
     <div className={`login-page myyes ${demo.dark ? "dark" : ""}`} ref={pageRef}>
@@ -263,7 +167,9 @@ export function Login({ admin = false }: { admin?: boolean }) {
                 <label htmlFor={admin ? "admin-password" : "portal-password"}>
                   {admin ? "Admin password" : "Password"}
                 </label>
-                {!admin && <Link to="/portal/forgot-password">Forgot password?</Link>}
+                <Link to={admin ? "/admin/forgot-password" : "/portal/forgot-password"}>
+                  Forgot password?
+                </Link>
               </div>
               <div className="password-field">
                 <input
@@ -288,7 +194,12 @@ export function Login({ admin = false }: { admin?: boolean }) {
             {!admin && (
               <div className="login-remember">
                 <label>
-                  <input type="checkbox" name="remember" />
+                  <input
+                    type="checkbox"
+                    name="remember"
+                    checked={remember}
+                    onChange={(e) => setRemember(e.target.checked)}
+                  />
                   Remember me
                 </label>
               </div>
@@ -298,39 +209,12 @@ export function Login({ admin = false }: { admin?: boolean }) {
                 {error}
               </div>
             )}
-            <Button primary type="submit">
+            <Button primary type="submit" disabled={busy}>
               Sign in
               <ArrowRight size={17} />
             </Button>
           </form>
           {admin && <p className="login-staff-note">Authorized YES staff only</p>}
-          <details className="demo-accounts" open>
-            <summary>
-              <Users size={16} />
-              Demo accounts
-              <ChevronDown size={15} />
-            </summary>
-            <p>
-              Explore with a sample account. Password: <strong>{DEMO_PASSWORD}</strong>
-            </p>
-            {samples.filter((a) => !a.group && a.main).map(sample)}
-            {samples.some((a) => a.group) && (
-              <>
-                <p className="demo-group">Future Comp · Valley Branch</p>
-                {samples.filter((a) => a.group).map(sample)}
-              </>
-            )}
-            {samples.some((a) => !a.group && !a.main) && (
-              <details>
-                <summary>More sample users</summary>
-                {samples.filter((a) => !a.group && !a.main).map(sample)}
-              </details>
-            )}
-          </details>
-          <p className="auth-demo-note">
-            <ShieldCheck size={14} />
-            Demo access only. Changes last for this browser session.
-          </p>
         </div>
         <div className="login-footer">
           {["Privacy Policy", "Terms of Service", "Support"].map((s) => (
@@ -345,7 +229,7 @@ export function Login({ admin = false }: { admin?: boolean }) {
         <p>
           {info === "Support"
             ? "Your YES account manager can help with staffing and portal questions."
-            : "This fictional demonstration does not collect or send your information. Official policy content has not yet been supplied."}
+            : "Contact YES for the current policy."}
         </p>
       </Modal>
     </div>
@@ -373,11 +257,11 @@ export function AuthCard({
     </div>
   );
 }
-export function ForgotPassword() {
-  const demo = useDemo();
-  const [sent, setSent] = useState<{ token: string | null } | null>(null);
+export function ForgotPassword({ admin = false }: { admin?: boolean }) {
+  const [sent, setSent] = useState(false);
   return (
     <AuthCard
+      admin={admin}
       title="Reset your password"
       subtitle="Enter your email and we'll send you a reset link"
     >
@@ -386,32 +270,15 @@ export function ForgotPassword() {
           If an account exists with that email, a reset link has been sent.
         </div>
       )}
-      {sent?.token && (
-        <p className="auth-demo-link">
-          Demo only: no email is sent.{" "}
-          <Link to="/portal/reset-password/$token" params={{ token: sent.token }}>
-            Open the reset link
-          </Link>
-        </p>
-      )}
       <form
         className="form-grid"
         onSubmit={(e) => {
           e.preventDefault();
           const email = normalizeEmail(String(new FormData(e.currentTarget).get("email")));
-          const match = demo.db.users.find((u) => u.email === email && u.status === "Active");
-          if (!match) return setSent({ token: null });
-          const token = `reset-${match.id.toLowerCase()}-${Date.now().toString(36)}`;
-          demo.setDb((d) => ({
-            ...d,
-            users: d.users.map((u) =>
-              u.id === match.id
-                ? { ...u, resetToken: token, resetExpires: addHours(NOW, RESET_HOURS) }
-                : u,
-            ),
-          }));
-          demo.log("client", "password_reset_requested", match.email, {}, match.email);
-          setSent({ token });
+          setSent(false);
+          passwordRequest("forgot-password", { email })
+            .then(() => setSent(true))
+            .catch((e) => toast.error(signInProblem(e)));
         }}
       >
         <label>
@@ -428,7 +295,7 @@ export function ForgotPassword() {
           Send reset link
         </Button>
       </form>
-      <Link to="/portal/login" className="auth-back">
+      <Link to={admin ? "/admin/login" : "/portal/login"} className="auth-back">
         <ArrowLeft size={15} />
         Back to sign in
       </Link>
@@ -453,14 +320,14 @@ export function PasswordFields({
           name="password"
           type="password"
           required
-          minLength={8}
+          minLength={12}
           autoComplete="new-password"
           placeholder={placeholders[0]}
           aria-describedby={help ? "password-help" : undefined}
         />
         {help && (
           <small id="password-help" className="field-help">
-            Must be at least 8 characters
+            Must be at least 12 characters and at most 72 bytes
           </small>
         )}
       </label>
@@ -470,7 +337,7 @@ export function PasswordFields({
           name="confirm_password"
           type="password"
           required
-          minLength={8}
+          minLength={12}
           autoComplete="new-password"
           placeholder={placeholders[1]}
         />
@@ -530,27 +397,15 @@ export function SelectClient() {
     </div>
   );
 }
-export function ResetPassword({ token }: { token: string }) {
-  const demo = useDemo();
+export function ResetPassword({ token, staff = false }: { token: string; staff?: boolean }) {
   const navigate = useNavigate();
   const [error, setError] = useState("");
-  const user = demo.db.users.find((u) => u.resetToken === token && u.status === "Active");
-  const expired = Boolean(user && tokenExpired(user.resetExpires, NOW));
-  useEffect(() => {
-    if (user && !expired) return;
-    if (expired) {
-      toast.error("This reset link has expired. Please request a new one.");
-      navigate({ to: "/portal/forgot-password", replace: true });
-    } else {
-      toast.error("Invalid or expired reset link.");
-      navigate({ to: "/portal/login", replace: true });
-    }
-    // check once per link
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token]);
-  if (!user || expired) return <AuthCard title="Set new password">Checking your link…</AuthCard>;
   return (
-    <AuthCard title="Set new password" subtitle="Create a strong password for your account">
+    <AuthCard
+      admin={staff}
+      title="Set new password"
+      subtitle="Create a strong password for your account"
+    >
       <form
         className="form-grid"
         noValidate
@@ -558,17 +413,12 @@ export function ResetPassword({ token }: { token: string }) {
           e.preventDefault();
           const { password, problem } = readPasswords(e.currentTarget);
           if (problem) return setError(problem);
-          demo.setDb((d) => ({
-            ...d,
-            users: d.users.map((u) =>
-              u.id === user.id
-                ? { ...without(u, "resetToken", "resetExpires", "forceReset"), password }
-                : u,
-            ),
-          }));
-          demo.log("client", "password_reset", user.email, {}, user.email);
-          toast.success("Password has been reset. Please log in.");
-          navigate({ to: "/portal/login" });
+          passwordRequest("reset-password", { token, password })
+            .then(() => {
+              toast.success("Password has been reset. Please log in.");
+              navigate({ to: staff ? "/admin/login" : "/portal/login" });
+            })
+            .catch((e) => setError(signInProblem(e)));
         }}
       >
         <PasswordFields

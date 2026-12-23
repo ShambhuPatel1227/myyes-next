@@ -19,7 +19,7 @@ import { asOrders, clientOrders } from "@/domain/portal-orders";
 import type { Client } from "@/api/admin-mock";
 import { reachedYes } from "@/domain/approvals";
 import { forClient } from "@/domain/job-orders";
-import { accounts, can, turnover } from "@/domain/myyes";
+import { sessionUser, can, turnover } from "@/domain/myyes";
 import { firstResponse, healthScore, isClosed, workflowOf } from "@/domain/admin";
 import {
   adminSuggestions,
@@ -81,15 +81,16 @@ export function Assistant({
   const names = admin ? scope.map((c) => c.name) : [demo.company];
   const clientReqs = useRequisitions();
   const reqs = admin ? demo.db.reqs : clientReqs;
-  const user = demo.client ?? accounts[0]!;
-  const sees = (key: string) => admin || can(user, key, { preview: demo.preview });
+  const user = sessionUser(admin ? demo.staff : demo.client);
+  const sees = (key: string) => can(user, key, { preview: demo.preview });
   const ctx: AssistantContext = {
     area: admin ? "admin" : "portal",
-    associates: admin
-      ? forClient(demo.db.associates, demo.company)
-      : sees("headcount")
-        ? data.associates
-        : [],
+    associates:
+      admin && sees("clients")
+        ? forClient(demo.db.associates, demo.company)
+        : sees("headcount")
+          ? data.associates
+          : [],
     orders: sees("orders") ? asOrders(names.flatMap((n) => clientOrders(reqs, n, null, NOW))) : [],
     invoices: sees("invoices") ? data.invoices : [],
     tickets: admin
@@ -98,7 +99,7 @@ export function Assistant({
           (t) =>
             names.includes(t.client ?? demo.company) &&
             sees("requests") &&
-            (user.role === "admin" || t.author === user.name) &&
+            (can(user, "manage") || t.author === user.name) &&
             (!siteScope || !t.location || siteScope.includes(t.location)),
         ),
     endings: programStats(demo.company).endings.map((e) => ({
@@ -397,7 +398,7 @@ export function Subscriptions() {
   const user = demo.client;
   const clientId = demo.db.clients.find((c) => c.name === demo.company)?.id;
   const people = demo.db.users.filter((u) => u.client === clientId && u.status === "Active");
-  const manage = Boolean(user && can(user, "write", { preview: demo.preview }));
+  const manage = Boolean(user && can(user, "create-report", { preview: demo.preview }));
   const setSubs = (fn: (s: typeof demo.ui.subs) => typeof demo.ui.subs) =>
     demo.setUi((u) => ({ ...u, subs: fn(u.subs) }));
   return (

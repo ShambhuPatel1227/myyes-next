@@ -14,7 +14,7 @@ import {
   within,
   type WatchRow,
 } from "@/domain/conversions";
-import { accounts, can, dateLabel } from "@/domain/myyes";
+import { sessionUser, can, dateLabel } from "@/domain/myyes";
 import { dueText } from "@/domain/response-time";
 import { Drawer } from "./admin-ui";
 import { useDemo } from "./context";
@@ -30,7 +30,7 @@ export function ConversionWatchlist() {
   const search = useSearch();
   const navigate = useNavigate();
   const [asking, setAsking] = useState<WatchRow | null>(null);
-  const canWrite = can(demo.client ?? accounts[0]!, "write", { preview: demo.preview });
+  const canWrite = can(demo.client, "edit-headcount", { preview: demo.preview });
   const all = watchlist(associates, demo.tickets, NOW).filter(
     (r) => !view.names || view.names.includes(r.associate.location),
   );
@@ -206,7 +206,7 @@ export function ConversionWatchlist() {
 
 function ConversionForm({ row, onDone }: { row: WatchRow; onDone: () => void }) {
   const demo = useDemo();
-  const user = demo.client ?? accounts[0]!;
+  const user = sessionUser(demo.client);
   const key = useRef(
     `conv_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`.padEnd(16, "0"),
   );

@@ -12,103 +12,39 @@ export type ClientRole = "HR Director" | "Site Manager" | "Supervisor" | "Financ
 export interface User {
   email: string;
   name: string;
-  role: Role;
+  role: string;
   area: "portal" | "admin";
   pages?: string[];
   job?: ClientRole;
   flags?: string[];
-  /** Sample-account group on the sign-in pages. */
-  group?: string;
+  /** Effective grants returned by the platform for this session. */
+  permissions?: string[];
+  roleName?: string;
+  platformRole?: string;
+  capabilities?: string[];
+  consoleAdmin?: boolean;
+  sites?: string[];
+  clients?: string[];
+  previewClients?: string[];
+  allClients?: boolean;
 }
-export const accounts: User[] = [
-  { email: "client-admin@example.test", name: "Dana Whitfield", role: "admin", area: "portal" },
-  { email: "super_admin@example.test", name: "Sam Okafor", role: "super_admin", area: "admin" },
-  { email: "executive@example.test", name: "Elena Marsh", role: "executive", area: "admin" },
-  {
-    email: "account_manager@example.test",
-    name: "Marcus Bell",
-    role: "account_manager",
-    area: "admin",
-  },
-  { email: "support@example.test", name: "Priya Nand", role: "support", area: "admin" },
-  { email: "ticket_viewer@example.test", name: "Tom Reyes", role: "ticket_viewer", area: "admin" },
-  {
-    email: "client-viewer@example.test",
-    name: "Jordan Lee",
-    role: "viewer",
-    area: "portal",
-    pages: ["dashboard", "headcount", "orders", "questions", "requests"],
-  },
-  { email: "internal@example.test", name: "Riley Chen", role: "admin", area: "portal" },
-  ...(
-    [
-      ["dana.cole@example.test", "Dana Cole", "admin", "portal"],
-      ["marco.diaz@example.test", "Marco Diaz", "viewer", "portal"],
-      ["lena.fischer@example.test", "Lena Fischer", "viewer", "portal"],
-      ["priya.shah@example.test", "Priya Shah", "account_manager", "admin"],
-      ["sam.ortiz@example.test", "Sam Ortiz", "support", "admin"],
-      ["jordan.blake@example.test", "Jordan Blake", "account_manager", "admin"],
-    ] as const
-  ).map(([email, name, role, area]) => ({ email, name, role, area, group: "Future Comp" })),
-];
-export function can(user: User, capability: string, context?: { preview?: boolean }) {
+
+/** Only the area guard mounts these components, after a verified platform response. */
+export function sessionUser(user: User | null): User {
+  if (!user?.platformRole) throw new Error("A verified session is required.");
+  return user;
+}
+
+export function can(
+  user: User | null | undefined,
+  capability: string,
+  context?: { preview?: boolean },
+) {
+  if (!user?.platformRole) return false;
   if (context?.preview && ["write", "export", "settings", "manage", "reply"].includes(capability))
     return false;
-  if (user.area === "portal") {
-    if (user.role === "admin") return true;
-    // Finance is the one role that can do without the dashboard.
-    if (capability === "dashboard" && user.job !== "Finance") return true;
-    if (["settings", "manage"].includes(capability)) return user.job === "HR Director";
-    if (capability === "write") return Boolean(user.job) && user.job !== "Finance";
-    if (capability === "export") return Boolean(user.job) && user.job !== "Supervisor";
-    if (["reply", "rate", "favorite"].includes(capability)) return true;
-    return !user.pages?.length || user.pages.includes(capability);
-  }
-  // The Order workspace opens for every staff role; visibleWork() decides what each one sees in it.
-  if (user.role === "ticket_viewer") return ["tickets", "workspace"].includes(capability);
-  if (user.role === "super_admin") return true;
-  const flags = user.flags ?? [];
-  const has = (...names: string[]) => names.some((n) => flags.includes(n));
-  switch (capability) {
-    case "staff":
-      return has("manageStaff");
-    case "system":
-    case "data-health":
-    case "lifecycle":
-      return has("systemHealth");
-    case "access-review":
-    case "certification":
-    case "assignments":
-      return has("manageUsers", "manageStaff", "systemHealth");
-    case "manage-clients":
-      return has("manageClients");
-    case "manage-users":
-      return has("manageUsers");
-    case "announce":
-      return has("sendAnnouncements");
-    case "manage":
-    case "export":
-    case "safety":
-    case "lightcast-manage":
-    case "operational-preview":
-    case "audit-export":
-    case "create-staff":
-      return false;
-    case "orders":
-      return user.role === "executive" || user.role === "account_manager";
-    case "orders-act":
-    case "orders-export":
-      return user.role === "account_manager";
-    case "tickets":
-    case "nps":
-      return user.role !== "support";
-    case "reply":
-      return user.role === "account_manager";
-    case "announcements":
-      return user.role === "executive" || has("sendAnnouncements");
-    default:
-      return true;
-  }
+  if (capability === "roles") return user.area === "admin" && user.consoleAdmin === true;
+  return user.capabilities?.includes(capability) === true;
 }
 export const searchSchema = z.object({
   period: z.string().optional(),
@@ -253,4 +189,14 @@ export function money(n: number) {
     currency: "USD",
     maximumFractionDigits: 0,
   }).format(n);
+}
+
+export function mayPreviewClient(user: User, company: string) {
+  return (
+    can(user, "preview") && (user.allClients || user.previewClients?.includes(company)) === true
+  );
+}
+
+export function previewUser(staff: User, pages: string[]): User {
+  return { ...staff, area: "portal", consoleAdmin: false, capabilities: pages };
 }

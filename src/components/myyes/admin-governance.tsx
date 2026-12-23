@@ -66,7 +66,7 @@ export function AdminActivity() {
   if (!staff) return null;
   const ids = scopeClients(demo.db, staff).map((c) => c.id);
   const all = demo.db.audit.filter(
-    (a) => staff.role === "super_admin" || a.who === staff.name || ids.includes(a.client ?? ""),
+    (a) => staff.allClients || a.who === staff.name || ids.includes(a.client ?? ""),
   );
   const rows = all.filter(
     (a) =>

@@ -476,20 +476,16 @@ export function filterOrders(
 }
 const isOverdue = (t: Ticket, now: string) => dueState(t, now).light === "red";
 
-/**
- * Who sees what in the Order workspace. Support staff see only what is assigned to them, because
- * their role does not read client conversations; a ticket viewer sees requests but not orders.
- */
-export function visibleWork(items: OrderView[], user: { name: string; role: string }): OrderView[] {
-  if (user.role === "support") return items.filter((o) => o.assignee === user.name);
-  if (user.role === "ticket_viewer") return items.filter((o) => o.request !== "New order");
-  return items;
+/** Client scope is filtered before applying the platform's workspace permissions. */
+export function visibleWork(
+  items: OrderView[],
+  user: { capabilities?: string[] } | null,
+): OrderView[] {
+  return user?.capabilities?.includes("workspace") ? items : [];
 }
-/** Managers act on anything in their scope; support staff act on what is assigned to them. */
-export const canActOn = (user: { name: string; role: string }, o: Pick<OrderView, "assignee">) =>
-  user.role === "super_admin" ||
-  user.role === "account_manager" ||
-  (user.role === "support" && o.assignee === user.name);
+
+export const canActOn = (user: { capabilities?: string[] }, _order: Pick<OrderView, "assignee">) =>
+  user.capabilities?.includes("orders-act") === true;
 
 /** People who can own a client's work: active staff of the client's branch, or assigned to it. */
 export function ownersFor<

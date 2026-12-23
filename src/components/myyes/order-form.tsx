@@ -15,7 +15,7 @@ import {
 import { toast } from "sonner";
 import { NOW } from "@/api/mock";
 import { orderTypes } from "@/api/orders-mock";
-import { accounts, can, dateLabel } from "@/domain/myyes";
+import { sessionUser, can, dateLabel } from "@/domain/myyes";
 import {
   emptyOrder,
   lastOrderAt,
@@ -152,7 +152,7 @@ export function OrderForm({
     selected: view.selected,
   });
   const rule = demo.db.approvalRules[client?.id ?? ""] ?? defaultRule;
-  const canApprove = can(demo.client ?? accounts[0]!, "manage", { preview: demo.preview });
+  const canApprove = can(demo.client, "manage", { preview: demo.preview });
   const approvers = approversFor(
     demo.db.users,
     client?.id ?? "",
@@ -612,7 +612,7 @@ export function NewOrderPage() {
   const search = useSearch();
   const navigate = useNavigate();
   const view = useLocationView();
-  const user = demo.client ?? accounts[0]!;
+  const user = sessionUser(demo.client);
   const canOrder = can(user, "write", { preview: demo.preview });
   const template = demo.ui.templates.find((t) => t.id === search.template);
   const duplicate = demo.tickets.find(

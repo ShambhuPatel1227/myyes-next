@@ -57,12 +57,10 @@ export function roleLabel(role: string) {
     .map((w) => (w[0] ?? "").toUpperCase() + w.slice(1))
     .join(" ");
 }
-/** Clients the signed-in staff member may see: all for super admins, otherwise assigned. */
+/** Restrict the existing business data to the platform's staff scope. */
 export function scopeClients(db: AdminDb, staff: User | null): Client[] {
-  if (!staff) return [];
-  if (staff.role === "super_admin") return db.clients;
-  const ids = db.assignments.filter((a) => a.staff === staff.email).map((a) => a.client);
-  return db.clients.filter((c) => ids.includes(c.id));
+  if (!staff?.platformRole) return [];
+  return staff.allClients ? db.clients : db.clients.filter((c) => staff.clients?.includes(c.name));
 }
 export function download(name: string, content: BlobPart, type = "text/csv;charset=utf-8") {
   const url = URL.createObjectURL(new Blob([content], { type }));

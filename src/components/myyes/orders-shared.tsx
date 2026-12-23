@@ -50,19 +50,14 @@ export function useOrders() {
     const clients = scopeClients(db, staff);
     const branchOf = (name: string) => db.clients.find((c) => c.name === name)?.branch ?? "";
     const permitted: Record<string, string[] | undefined> = {};
-    if (staff && staff.role !== "super_admin")
-      for (const a of db.assignments.filter((x) => x.staff === staff.email)) {
-        const name = db.clients.find((c) => c.id === a.client)?.name;
-        if (name && a.locations?.length) permitted[name] = a.locations;
-      }
     const all = buildOrders(tickets, reqs, branchOf, NOW);
     const names = clients.map((c) => c.name);
     const orders = all.filter((o) => inScope(o, names, permitted));
     const requests = buildRequests(tickets, branchOf, NOW).filter((o) =>
       inScope(o, names, permitted),
     );
-    const work = visibleWork([...orders, ...requests], staff ?? { name: "", role: "" }).sort(
-      (a, b) => b.submitted.localeCompare(a.submitted),
+    const work = visibleWork([...orders, ...requests], staff).sort((a, b) =>
+      b.submitted.localeCompare(a.submitted),
     );
     return {
       orders,

@@ -18,7 +18,7 @@ import {
 import { toast } from "sonner";
 import { NOW } from "@/api/mock";
 import { pendingChange } from "@/domain/headcount";
-import { accounts, can, dateLabel } from "@/domain/myyes";
+import { sessionUser, can, dateLabel } from "@/domain/myyes";
 import { pipelineDetail } from "@/domain/portal-orders";
 import { onOrder, pendingReleases } from "@/domain/release";
 import { submitQuestion } from "@/domain/questions";
@@ -150,8 +150,8 @@ function Tracker({ o }: { o: ClientOrder }) {
   const { associates } = useWorkspace();
   const [ask, setAsk] = useState(false);
   const [resize, setResize] = useState(false);
-  const canWrite = can(demo.client ?? accounts[0]!, "write", { preview: demo.preview });
-  const canApprove = can(demo.client ?? accounts[0]!, "manage", { preview: demo.preview });
+  const canWrite = can(demo.client, "write", { preview: demo.preview });
+  const canApprove = can(demo.client, "manage", { preview: demo.preview });
   const pending = o.req ? pendingChange(demo.tickets, o.req.id) : undefined;
   const waiting = [
     ...(pending
@@ -520,7 +520,7 @@ function Pipeline({ o }: { o: ClientOrder }) {
 function AskForm({ o, onDone }: { o: ClientOrder; onDone: () => void }) {
   const demo = useDemo();
   const navigate = useNavigate();
-  const user = demo.client ?? accounts[0]!;
+  const user = sessionUser(demo.client);
   const [subject, setSubject] = useState(`Question about ${o.title}, ${o.key}`);
   const [message, setMessage] = useState("");
   const [problem, setProblem] = useState("");

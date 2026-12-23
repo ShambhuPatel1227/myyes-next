@@ -13,7 +13,7 @@ import {
   headcountTicket,
 } from "@/domain/headcount";
 import { jobNo } from "@/domain/job-orders";
-import { accounts, dateLabel } from "@/domain/myyes";
+import { sessionUser, dateLabel } from "@/domain/myyes";
 import type { OrderView } from "@/domain/orders";
 import { dueText } from "@/domain/response-time";
 import { useDemo } from "./context";
@@ -24,7 +24,7 @@ import type { Run } from "./work-parts";
 /** Client: ask for a different number of associates on a job order. */
 export function HeadcountForm({ req, onDone }: { req: Requisition; onDone: () => void }) {
   const demo = useDemo();
-  const user = demo.client ?? accounts[0]!;
+  const user = sessionUser(demo.client);
   const [to, setTo] = useState(String(req.positions));
   const [reason, setReason] = useState("");
   const [effective, setEffective] = useState(NOW.slice(0, 10));

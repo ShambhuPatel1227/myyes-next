@@ -33,14 +33,15 @@ import { NEAR_HOURS, nearLine, watchlist, within } from "@/domain/conversions";
 import { dueAlerts, hearsClient } from "@/domain/notifications";
 import { KIND_FEATURE, visibleRequests } from "@/domain/requests";
 import { NOW } from "@/api/mock";
+import { endSession } from "@/api/platform";
 import { isClosed } from "@/domain/admin";
 import { daysBetween, scopeClients } from "./admin-ui";
-import { StaffNotificationPrefs } from "./admin-users";
+import { StaffNotificationPrefs } from "./settings-tabs";
 import { Assistant, AssistantButton, NewBadge, Tour } from "./extras";
 import { useDemo } from "./context";
 import { useWorkspaceQuery } from "./use-data";
 import { orderLabel, useOrders } from "./orders-shared";
-import { accounts, can } from "@/domain/myyes";
+import { sessionUser, can } from "@/domain/myyes";
 import { jobNo } from "@/domain/job-orders";
 import { Button, Badge, Modal } from "./primitives";
 import { toast } from "sonner";
@@ -50,7 +51,7 @@ import { Wordmark } from "./logo";
 export { Wordmark };
 export function Shell({ children, admin = false }: { children: ReactNode; admin?: boolean }) {
   const demo = useDemo();
-  const user = (admin ? demo.staff : demo.client) ?? accounts[admin ? 1 : 0]!;
+  const user = sessionUser(admin ? demo.staff : demo.client);
   const pathname = usePath();
   const search = useSearch();
   const navigate = useNavigate();
@@ -100,7 +101,7 @@ export function Shell({ children, admin = false }: { children: ReactNode; admin?
       : pathname === "/portal/settings"
         ? "Settings"
         : "Dashboard");
-  const ticketOnly = admin && user.role === "ticket_viewer";
+  const ticketOnly = admin && !user.platformRole && user.role === "ticket_viewer";
   // Key the entrance on the resolved location: it changes when the new page has rendered.
   const shown = usePath();
   usePageEnter(mainRef, shown);
@@ -123,7 +124,7 @@ export function Shell({ children, admin = false }: { children: ReactNode; admin?
       .filter(
         ([, f]) =>
           can(user, f) &&
-          (!portalClient || portalClient.features.includes(f)) &&
+          (user.platformRole || !portalClient || portalClient.features.includes(f)) &&
           (!lease || lease.pages.includes(f)),
       )
       .map(([k]) => k),
@@ -239,8 +240,8 @@ export function Shell({ children, admin = false }: { children: ReactNode; admin?
         x.active &&
         (x.target === "All Clients" ||
           x.target === demo.company ||
-          (x.target === "Client Admins" && user.role === "admin") ||
-          (x.target === "Client Viewers" && user.role === "viewer")),
+          (x.target === "Client Admins" && can(user, "manage")) ||
+          (x.target === "Client Viewers" && !can(user, "manage"))),
     ))
       notes.push({
         text: `${a.type}: ${a.title} — ${a.message}`,
@@ -260,7 +261,10 @@ export function Shell({ children, admin = false }: { children: ReactNode; admin?
   const unread = visibleNotes.filter((n) => !demo.ui.notesRead.includes(n.key)).length;
   const dismissNotes = (keys: string[]) =>
     demo.setUi((u) => ({ ...u, notesDismissed: [...u.notesDismissed, ...keys] }));
-  const firstSix = visibleAdmin.slice(0, 6).map((i) => i[1]);
+  const shortcuts = visibleAdmin
+    .slice(0, 6)
+    .map((i) => i[1])
+    .join("|");
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
@@ -277,14 +281,15 @@ export function Shell({ children, admin = false }: { children: ReactNode; admin?
         setGlobalSearch(true);
       }
       if (e.key.toLowerCase() === "o" && seeWork) navigate({ to: "/admin/orders" });
-      const to = firstSix[Number(e.key) - 1];
+      const to = shortcuts.split("|")[Number(e.key) - 1];
       if (to) navigate({ to });
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [admin, ticketOnly, firstSix.join("|"), navigate, seeWork]);
+  }, [admin, ticketOnly, shortcuts, navigate, seeWork]);
   const endPreview = () => {
     demo.log("admin", "formal_preview.end", demo.company, { lease: lease?.id ?? null });
+    demo.setClient(null);
     demo.setPreview(false);
     demo.setOperational(false);
     demo.setDb((d) => ({
@@ -298,8 +303,7 @@ export function Shell({ children, admin = false }: { children: ReactNode; admin?
     navigate({ to: "/admin/clients" });
   };
   const signOut = () => {
-    if (admin) demo.setStaff(null);
-    else demo.setClient(null);
+    void endSession().catch(() => toast.error("Server sign-out could not be confirmed."));
     navigate({ to: admin ? "/admin/login" : "/portal/login" });
   };
   return (
@@ -348,9 +352,12 @@ export function Shell({ children, admin = false }: { children: ReactNode; admin?
                     can(user, i[3], { preview: previewing }) &&
                     (admin ||
                       i[3] === "dashboard" ||
+                      user.platformRole ||
                       !portalClient ||
                       portalClient.features.includes(i[3])) &&
-                    (i[3] !== "locations" || Boolean(portalClient?.flags.multiLocation)) &&
+                    (user.platformRole ||
+                      i[3] !== "locations" ||
+                      Boolean(portalClient?.flags.multiLocation)) &&
                     (admin || !lease || lease.pages.includes(i[3])) &&
                     (!demo.preview || !["requests", "questions", "settings"].includes(i[3])),
                 );
@@ -435,8 +442,10 @@ export function Shell({ children, admin = false }: { children: ReactNode; admin?
                     <strong>{user.name}</strong>
                     <small>
                       {admin
-                        ? user.role.replaceAll("_", " ")
-                        : (user.job ?? (user.role === "admin" ? "Client Admin" : "Client Viewer"))}
+                        ? (user.roleName ?? user.role.replaceAll("_", " "))
+                        : (user.roleName ??
+                          user.job ??
+                          (user.role === "admin" ? "Client Admin" : "Client Viewer"))}
                     </small>
                   </span>
                   <ChevronDown size={15} />

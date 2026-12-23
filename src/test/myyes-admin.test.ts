@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { accounts, can } from "@/domain/myyes";
+import { withGrants } from "./access-fixture";
+import { can } from "@/domain/myyes";
 import {
   closeBlockers,
   firstResponse,
@@ -11,10 +12,6 @@ import {
   readiness,
   roleDefaults,
 } from "@/domain/admin";
-const staff = (role: string, flags: string[] = []) => ({
-  ...accounts.find((a) => a.role === role)!,
-  flags,
-});
 const full = {
   daysSinceLogin: 0,
   loginsLast30: 20,
@@ -52,26 +49,22 @@ describe("staff permissions", () => {
     expect(roleDefaults("executive")).toEqual([]);
     expect(roleDefaults("account_manager")).toEqual([]);
   });
-  it("governance tabs need a permission for non super admins", () => {
-    expect(can(staff("executive"), "access-review")).toBe(false);
-    expect(can(staff("executive", ["manageUsers"]), "access-review")).toBe(true);
-    expect(can(staff("executive"), "system")).toBe(false);
-    expect(can(staff("executive", ["systemHealth"]), "lifecycle")).toBe(true);
-    expect(can(staff("super_admin"), "data-health")).toBe(true);
+  it("uses the supplied governance actions", () => {
+    expect(can(withGrants(), "access-review")).toBe(false);
+    expect(can(withGrants("access-review"), "access-review")).toBe(true);
+    expect(can(withGrants("lifecycle"), "system")).toBe(false);
   });
-  it("ticket viewer permissions are ignored", () =>
-    expect(can(staff("ticket_viewer", ["systemHealth", "manageUsers"]), "system")).toBe(false));
-  it("only super admins manage Lightcast, Safety, staff creation and operational preview", () => {
+  it("ignores local management flags", () =>
+    expect(can({ ...withGrants(), flags: ["systemHealth", "manageUsers"] }, "system")).toBe(false));
+  it("does not grant management based on role name", () => {
     for (const c of ["lightcast-manage", "safety", "create-staff", "operational-preview"]) {
-      expect(can(staff("super_admin"), c)).toBe(true);
-      expect(can(staff("account_manager"), c)).toBe(false);
+      expect(can({ ...withGrants(), role: "super_admin" }, c)).toBe(false);
+      expect(can(withGrants(c), c)).toBe(true);
     }
   });
-  it("announcements: executive reads, account manager has none, permission lets a role send", () => {
-    expect(can(staff("executive"), "announcements")).toBe(true);
-    expect(can(staff("executive"), "announce")).toBe(false);
-    expect(can(staff("account_manager"), "announcements")).toBe(false);
-    expect(can(staff("support", ["sendAnnouncements"]), "announce")).toBe(true);
+  it("separates viewing and sending announcements", () => {
+    expect(can(withGrants("announcements"), "announce")).toBe(false);
+    expect(can(withGrants("announce"), "announce")).toBe(true);
   });
 });
 describe("closing tickets", () => {
@@ -144,9 +137,9 @@ describe("admin helpers", () => {
     expect(rows[5]?.role).toBe("viewer");
   });
   it("passwords need 8 characters and a matching confirmation", () => {
-    expect(passwordProblem("short", "short")).toBe("Password must be at least 8 characters.");
-    expect(passwordProblem("longenough", "different")).toBe("Passwords do not match.");
-    expect(passwordProblem("longenough", "longenough")).toBeNull();
+    expect(passwordProblem("short", "short")).toBe("Password must be at least 12 characters.");
+    expect(passwordProblem("longenough12", "different")).toBe("Passwords do not match.");
+    expect(passwordProblem("longenough12", "longenough12")).toBeNull();
   });
   it("readiness is the share of six launch checks", () =>
     expect(

@@ -2,15 +2,7 @@
 
 import { useState } from "react";
 import { useNavigate, useSearch } from "@/lib/navigation";
-import {
-  ChevronLeft,
-  ChevronRight,
-  Info,
-  Lock,
-  LogIn,
-  MessageCircleQuestion,
-  Users,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, Info, LogIn, MessageCircleQuestion, Users } from "lucide-react";
 import { toast } from "sonner";
 import { NOW } from "@/api/mock";
 import { dateLabel } from "@/domain/myyes";
@@ -19,17 +11,14 @@ import {
   ACTIVITY_PAGE_SIZE,
   NOTIFICATION_TYPES,
   actionLabel,
-  activeSessions,
   defaultNotificationPrefs,
   filterActivity,
-  forcePasswordReset,
   frequencyOptions,
   savePrefs,
-  terminateSession,
   type NotificationPref,
 } from "@/domain/settings";
 import { useDemo } from "./context";
-import { Button, Metric, Modal, Section } from "./primitives";
+import { Button, Metric, Section } from "./primitives";
 
 const timeLabel = (iso: string) =>
   `${dateLabel(iso)} · ${new Intl.DateTimeFormat("en-US", {
@@ -314,157 +303,39 @@ export function ActivityLog() {
   );
 }
 
-type Confirm = { text: string; label: string; run: () => void } | null;
-
-/** Security: password policy, active sessions and force password reset. */
-export function SecuritySettings() {
-  const { demo, id, me } = useClient();
-  const [confirm, setConfirm] = useState<Confirm>(null);
-  const sessions = activeSessions(demo.db.users, id, NOW);
-  const others = demo.db.users.filter(
-    (u) => u.client === id && u.type === "external" && u.status === "Active" && u.email !== me,
-  );
-  const save = (user: (typeof others)[number]) =>
-    demo.setDb((d) => ({ ...d, users: d.users.map((u) => (u.id === user.id ? user : u)) }));
+const prefKeys = [
+  "New Client Requests",
+  "New Client Questions",
+  "Client Health Alerts (D/F)",
+  "New Client Logins",
+  "Weekly Summary Digest",
+  "MBR Report Generated",
+];
+export function StaffNotificationPrefs() {
+  const demo = useDemo();
+  const email = demo.staff?.email ?? "";
+  const prefs = demo.db.prefs[email] ?? {};
   return (
-    <>
-      <Section title="Password policy">
-        <div className="security-card">
-          <Lock size={25} />
-          <ul className="policy-list">
-            <li>Minimum 8 characters required</li>
-            <li>Session expires after 24 hours of inactivity</li>
-            <li>Passwords are stored with bcrypt encryption (12 rounds)</li>
-            <li>All sessions use secure, HTTP-only cookies</li>
-          </ul>
-        </div>
-        <small className="muted">
-          Demo only: this frontend does not store real passwords or cookies.
-        </small>
-      </Section>
-      <Section title="Active sessions">
-        <div className="table-scroll">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>User</th>
-                <th>Login time</th>
-                <th>Expires</th>
-                <th>IP address</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sessions.map((s) => {
-                const name = `${s.user.first} ${s.user.last}`;
-                return (
-                  <tr key={s.id}>
-                    <td>
-                      <strong>{name}</strong>
-                    </td>
-                    <td>{timeLabel(s.login)} MT</td>
-                    <td>{timeLabel(s.expires)} MT</td>
-                    <td>{s.ip}</td>
-                    <td>
-                      {s.user.email === me ? (
-                        <span className="muted">Current session</span>
-                      ) : (
-                        <Button
-                          onClick={() =>
-                            setConfirm({
-                              text: `Terminate session for ${name}? They will be logged out immediately.`,
-                              label: "Terminate",
-                              run: () => {
-                                const r = terminateSession({ sessions, id: s.id, me });
-                                if (r.problem !== null) {
-                                  toast.error(r.problem);
-                                  return;
-                                }
-                                save(r.value);
-                                demo.log("client", "session_terminated", s.user.email);
-                                toast.success(`Session ended for ${name}.`);
-                              },
-                            })
-                          }
-                        >
-                          Terminate
-                        </Button>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        {sessions.length === 0 && <p className="empty-state">No active sessions.</p>}
-      </Section>
-      <Section title="Force password reset">
-        <p className="muted">
-          Force a user to change their password on their next login. Their current sessions will be
-          terminated.
-        </p>
-        {others.length === 0 ? (
-          <p className="empty-state">No other active users to reset.</p>
-        ) : (
-          <div className="reset-list">
-            {others.map((u) => {
-              const name = `${u.first} ${u.last}`;
-              return (
-                <div className="reset-row" key={u.id}>
-                  <span>
-                    <strong>{name}</strong>
-                    <small>{u.email}</small>
-                  </span>
-                  {u.forceReset ? (
-                    <span className="muted">Reset required at next login</span>
-                  ) : (
-                    <Button
-                      onClick={() =>
-                        setConfirm({
-                          text: `Force ${name} to reset their password? Their current sessions will be terminated.`,
-                          label: "Force reset",
-                          run: () => {
-                            const r = forcePasswordReset({
-                              users: demo.db.users,
-                              client: id,
-                              id: u.id,
-                            });
-                            if (r.problem !== null) {
-                              toast.error(r.problem);
-                              return;
-                            }
-                            save(r.value);
-                            demo.log("client", "force_password_reset", u.email);
-                            toast.success(`${name} must reset their password at next login.`);
-                          },
-                        })
-                      }
-                    >
-                      Force reset
-                    </Button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </Section>
-      <Modal title="Please confirm" open={Boolean(confirm)} onClose={() => setConfirm(null)}>
-        <p>{confirm?.text}</p>
-        <div className="form-actions">
-          <Button onClick={() => setConfirm(null)}>Cancel</Button>
-          <Button
-            primary
-            onClick={() => {
-              confirm?.run();
-              setConfirm(null);
+    <div className="pref-list">
+      {prefKeys.map((k) => (
+        <label key={k} className="pref-row">
+          <span>{k}</span>
+          <select
+            value={prefs[k] ?? (k.includes("Digest") ? "Weekly" : "Immediate")}
+            onChange={(e) => {
+              demo.setDb((d) => ({
+                ...d,
+                prefs: { ...d.prefs, [email]: { ...(d.prefs[email] ?? {}), [k]: e.target.value } },
+              }));
+              toast.success("Notification preference saved");
             }}
           >
-            {confirm?.label}
-          </Button>
-        </div>
-      </Modal>
-    </>
+            {["Immediate", "Daily Digest", "Weekly", "Off"].map((o) => (
+              <option key={o}>{o}</option>
+            ))}
+          </select>
+        </label>
+      ))}
+    </div>
   );
 }
