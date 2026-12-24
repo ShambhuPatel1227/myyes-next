@@ -1,10 +1,13 @@
 import { PLATFORM_URL } from "@/lib/platform-url";
 
 import {
+  areaOf,
   browserSession,
   platformProfile,
   platformScope,
+  sessionArea,
   type EffectiveModule,
+  type SessionArea,
 } from "@/domain/platform-contract";
 export type { EffectiveModule };
 /** The signed-in person, from `GET /me`. */
@@ -82,18 +85,46 @@ async function send(url: string, init: RequestInit) {
 }
 
 /* The access token stays in memory; the refresh token is in a cookie scripts cannot read. */
-let access: { token: string; until: number } | null = null;
-let renewing: Promise<string | null> | null = null;
-/** Set on sign-out, so a renewal already on its way cannot sign the person back in. */
-let ended = false;
-// A request started by one account must never be retried with another account's token.
-let generation = 0;
+interface AreaSession {
+  access: { token: string; until: number } | null;
+  renewing: Promise<string | null> | null;
+  restoring: Promise<Awaited<ReturnType<typeof getProfile>> | null> | null;
+  /** Set on sign-out, so a renewal already on its way cannot sign the person back in. */
+  ended: boolean;
+  /** A request started by one account must never be retried with another account's token. */
+  generation: number;
+  userId: number | null;
+  /** Tells other tabs about this area only. A channel never delivers its own messages. */
+  channel: BroadcastChannel | null;
+}
+const sessionName = (area: SessionArea) => `myyes-${area}-session`;
+const newSession = (area: SessionArea): AreaSession => ({
+  access: null,
+  renewing: null,
+  restoring: null,
+  ended: false,
+  generation: 0,
+  userId: null,
+  channel:
+    typeof window !== "undefined" && typeof BroadcastChannel !== "undefined"
+      ? new BroadcastChannel(sessionName(area))
+      : null,
+});
+const sessions: Record<SessionArea, AreaSession> = {
+  superadmin: newSession("superadmin"),
+  clientadmin: newSession("clientadmin"),
+};
 
-async function sessionCall(action: "accept-invite" | "login" | "refresh", body?: unknown) {
+/** Fired as `myyes-ended`. Without an area, whoever this tab shows must be forgotten. */
+export type EndedEvent = CustomEvent<{ area?: SessionArea }>;
+const announceEnd = (area?: SessionArea) =>
+  window.dispatchEvent(new CustomEvent("myyes-ended", { detail: area ? { area } : {} }));
+
+async function sessionCall(action: "accept-invite" | "login" | "refresh", body: unknown) {
   const response = await send(`/api/session/${action}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    ...(body ? { body: JSON.stringify(body) } : {}),
+    body: JSON.stringify(body),
     // The new cookie must arrive even when the page is closing.
     keepalive: true,
   });
@@ -101,52 +132,64 @@ async function sessionCall(action: "accept-invite" | "login" | "refresh", body?:
   const result = browserSession.safeParse(await response.json().catch(() => null));
   if (!result.success || (!result.data.session && action !== "refresh"))
     throw new ApiError(502, "The platform did not return a valid session.");
-  const { session } = result.data;
-  access =
-    session && !ended
-      ? { token: session.accessToken, until: Date.now() + (session.expiresIn - 30) * 1000 }
+  return result.data;
+}
+function hold(area: SessionArea, token: { accessToken: string; expiresIn: number } | null) {
+  const session = sessions[area];
+  session.access =
+    token && !session.ended
+      ? { token: token.accessToken, until: Date.now() + (token.expiresIn - 30) * 1000 }
       : null;
-  return access?.token ?? null;
+  return session.access?.token ?? null;
 }
 
-async function serialized<T>(run: () => Promise<T>): Promise<T> {
-  return navigator.locks ? navigator.locks.request("myyes-session", run) : run();
+/** One session change at a time per area, across all tabs. */
+async function serialized<T>(area: SessionArea, run: () => Promise<T>): Promise<T> {
+  return navigator.locks ? navigator.locks.request(sessionName(area), run) : run();
 }
 
-function invalidate() {
-  generation++;
-  restoring = null;
-  ended = true;
-  access = null;
-  window.dispatchEvent(new Event("myyes-ended"));
+/** Drops what this tab knows about one area, and leaves the other area alone. */
+function invalidate(area: SessionArea, ended = true) {
+  const session = sessions[area];
+  session.generation++;
+  session.restoring = null;
+  session.ended = ended;
+  session.access = null;
+  session.userId = null;
+  announceEnd(area);
 }
 
-// A channel never delivers its own messages. Reuse one instance per tab.
-export const sessionChannel =
-  typeof window !== "undefined" && typeof BroadcastChannel !== "undefined"
-    ? new BroadcastChannel("myyes-session")
-    : null;
-
-function notifyTabs() {
-  sessionChannel?.postMessage("changed");
-}
-
-function renew() {
-  if (ended) return Promise.resolve(null);
-  renewing ??= serialized(async () => (ended ? null : sessionCall("refresh"))).finally(() => {
-    renewing = null;
+type TabMessage = { type: "signed-out" } | { type: "signed-in"; userId: number };
+const notifyTabs = (area: SessionArea, message: TabMessage) =>
+  sessions[area].channel?.postMessage(message);
+for (const area of sessionArea.options)
+  sessions[area].channel?.addEventListener("message", ({ data }: MessageEvent<TabMessage>) => {
+    if (data.type === "signed-out") invalidate(area);
+    // The same person signing in again changes nothing here. For anyone else, start over.
+    else if (sessions[area].userId !== data.userId) invalidate(area, false);
   });
-  return renewing;
+
+function renew(area: SessionArea) {
+  const session = sessions[area];
+  if (session.ended) return Promise.resolve(null);
+  session.renewing ??= serialized(area, async () =>
+    session.ended ? null : hold(area, (await sessionCall("refresh", { area })).session),
+  ).finally(() => {
+    session.renewing = null;
+  });
+  return session.renewing;
 }
 
-/** Calls the platform API as the signed-in person. */
+/** Calls the platform API as the person signed in to `area`. */
 export async function api<T>(
+  area: SessionArea,
   path: string,
   { method = "GET", body }: { method?: "GET" | "POST" | "PUT" | "PATCH"; body?: unknown } = {},
 ): Promise<T> {
-  const started = generation;
+  const session = sessions[area];
+  const started = session.generation;
   const checkSession = () => {
-    if (started !== generation) throw new ApiError(401, ENDED);
+    if (started !== session.generation) throw new ApiError(401, ENDED);
   };
   const attempt = (token: string) =>
     send(`${PLATFORM_URL}${path}`, {
@@ -157,44 +200,50 @@ export async function api<T>(
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
-  let token = access && access.until > Date.now() ? access.token : await renew();
+  let token =
+    session.access && session.access.until > Date.now() ? session.access.token : await renew(area);
   checkSession();
   if (!token) {
-    invalidate();
+    invalidate(area);
     throw new ApiError(401, ENDED);
   }
   let response = await attempt(token);
   checkSession();
   if (response.status === 401) {
-    token = access && access.token !== token ? access.token : await renew();
+    token =
+      session.access && session.access.token !== token ? session.access.token : await renew(area);
     checkSession();
     if (!token) {
-      invalidate();
+      invalidate(area);
       throw new ApiError(401, ENDED);
     }
     response = await attempt(token);
     checkSession();
   }
-  if (response.status === 401) invalidate();
+  if (response.status === 401) invalidate(area);
   if (response.status === 403 && path !== "/me" && path !== "/access/scope")
     window.dispatchEvent(new Event("myyes-recheck"));
   if (!response.ok) throw await failure(response);
   return (response.status === 204 ? undefined : await response.json()) as T;
 }
 
-export async function getProfile() {
-  const started = generation;
-  const result = platformProfile.safeParse(await api<unknown>("/me"));
+export async function getProfile(area: SessionArea) {
+  const session = sessions[area];
+  const started = session.generation;
+  const result = platformProfile.safeParse(await api<unknown>(area, "/me"));
   if (!result.success)
     throw new ApiError(502, "The platform returned an incomplete account profile.");
   const profile = result.data;
-  const scope = platformScope.safeParse(await api<unknown>("/access/scope"));
-  if (started !== generation || ended) throw new ApiError(401, ENDED);
+  if (areaOf(profile.userType) !== area)
+    throw new ApiError(502, "The platform returned another account.");
+  const scope = platformScope.safeParse(await api<unknown>(area, "/access/scope"));
+  if (started !== session.generation || session.ended) throw new ApiError(401, ENDED);
   if (!scope.success) throw new ApiError(502, "Account scope could not be verified.");
   const { clients, sites } = scope.data;
   const company = clients.find((c) => c.id === profile.activeClientId);
   if (profile.userType === "client" && !company)
     throw new ApiError(403, "Your client is unavailable. Contact your administrator.");
+  session.userId = profile.id;
   const previewIds = profile.userType === "staff" ? profile.scope.previewClientIds : [];
   return {
     ...profile,
@@ -207,53 +256,66 @@ export async function getProfile() {
   };
 }
 
-let restoring: Promise<Awaited<ReturnType<typeof getProfile>> | null> | null = null;
-export function restoreSession() {
-  if (ended) return Promise.resolve(null);
-  const current = generation;
-  restoring ??= (async () => {
-    const token = access?.token ?? (await renew());
-    if (current !== generation || !token) return null;
-    return getProfile();
+/** The person signed in to `area`, or null. Asks the platform again on every call. */
+export function restoreSession(area: SessionArea) {
+  const session = sessions[area];
+  if (session.ended) return Promise.resolve(null);
+  const current = session.generation;
+  session.restoring ??= (async () => {
+    const token = session.access?.token ?? (await renew(area));
+    if (current !== session.generation || !token) return null;
+    return getProfile(area);
   })().finally(() => {
-    if (current === generation) restoring = null;
+    if (current === session.generation) session.restoring = null;
   });
-  return restoring;
+  return session.restoring;
 }
 
-/** `staff` is the area being signed in to, or null when the account itself decides. */
-async function begin(action: "login" | "accept-invite", body: unknown, staff: boolean | null) {
-  const current = await serialized(async () => {
-    ended = false;
-    if (!(await sessionCall(action, body))) throw new ApiError(401, ENDED);
-    restoring = null;
-    return ++generation;
-  });
-  window.dispatchEvent(new Event("myyes-ended"));
+/** Takes over from a finished sign-in call. Runs while the area's lock is held. */
+function start(area: SessionArea, token: Parameters<typeof hold>[1]) {
+  const session = sessions[area];
+  session.ended = false;
+  session.restoring = null;
+  session.userId = null;
+  hold(area, token);
+  return ++session.generation;
+}
+async function open(area: SessionArea, current: number) {
+  // This tab now belongs to the new person, whichever area it showed before.
+  announceEnd();
   try {
-    const profile = await getProfile();
-    if (staff !== null && (profile.userType === "staff") !== staff)
-      throw new ApiError(
-        403,
-        staff ? "Use the client portal to sign in." : "Use the staff console to sign in.",
-      );
-    notifyTabs();
+    const profile = await getProfile(area);
+    notifyTabs(area, { type: "signed-in", userId: profile.id });
     return profile;
   } catch (error) {
     // A partially loaded sign-in must not be restored as a valid account on reload.
-    if (current === generation) await endSession().catch(() => undefined);
+    if (current === sessions[area].generation) await endSession(area).catch(() => undefined);
     throw error;
   }
 }
 
-export const signInWithPassword = (
+export async function signInWithPassword(
   email: string,
   password: string,
-  staff = true,
+  area: SessionArea,
   remember = false,
-) => begin("login", { email, password, remember }, staff);
-export const acceptInvite = (token: string, password: string) =>
-  begin("accept-invite", { token, password }, null);
+) {
+  const current = await serialized(area, async () =>
+    start(area, (await sessionCall("login", { area, email, password, remember })).session),
+  );
+  return open(area, current);
+}
+/** The invited account decides the area, so neither may change its session meanwhile. */
+export async function acceptInvite(token: string, password: string) {
+  const { area, current } = await serialized("superadmin", () =>
+    serialized("clientadmin", async () => {
+      const { area, session } = await sessionCall("accept-invite", { token, password });
+      if (!area) throw new ApiError(502, "The platform did not return a valid session.");
+      return { area, current: start(area, session) };
+    }),
+  );
+  return open(area, current);
+}
 
 export async function passwordRequest(action: "forgot-password" | "reset-password", body: unknown) {
   const response = await send(PLATFORM_URL + "/auth/" + action, {
@@ -265,14 +327,20 @@ export async function passwordRequest(action: "forgot-password" | "reset-passwor
   if (action === "reset-password") window.dispatchEvent(new Event("myyes-recheck"));
 }
 
-export async function endSession() {
-  invalidate();
-  await serialized(async () => {
+/** Signs out of one area, in every tab. The other area stays signed in. */
+export async function endSession(area: SessionArea) {
+  invalidate(area);
+  await serialized(area, async () => {
     try {
-      const response = await send("/api/session/logout", { method: "POST", keepalive: true });
+      const response = await send("/api/session/logout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ area }),
+        keepalive: true,
+      });
       if (!response.ok) throw await failure(response);
     } finally {
-      notifyTabs();
+      notifyTabs(area, { type: "signed-out" });
     }
   });
 }

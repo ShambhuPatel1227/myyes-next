@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useRef,
   useEffect,
@@ -11,7 +12,7 @@ import {
   type SetStateAction,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { sessionChannel } from "@/api/platform";
+import type { EndedEvent } from "@/api/platform";
 import type { User } from "@/domain/myyes";
 import { NOW, seedTickets, type Ticket } from "@/api/mock";
 import { seedAdmin, type AdminDb } from "@/api/admin-mock";
@@ -81,6 +82,8 @@ interface DemoState {
   staff: User | null;
   setClient: (u: User | null) => void;
   setStaff: (u: User | null) => void;
+  /** Clears the person this tab shows and everything loaded for them. No one is signed out. */
+  forget: () => void;
   dark: boolean;
   setDark: (v: boolean) => void;
   tickets: Ticket[];
@@ -131,25 +134,26 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const counter = useRef(0);
   const staff = staffBase;
   const cache = useQueryClient();
-  useEffect(() => {
-    const clear = () => {
-      setStaff(null);
-      setClient(null);
-      setCompany("");
-      setFavorites([]);
-      setUi(seedUi);
-      setPreview(false);
-      setOperational(false);
-      cache.removeQueries({ queryKey: ["platform"] });
-    };
-    const reload = () => window.location.reload();
-    sessionChannel?.addEventListener("message", reload);
-    window.addEventListener("myyes-ended", clear);
-    return () => {
-      sessionChannel?.removeEventListener("message", reload);
-      window.removeEventListener("myyes-ended", clear);
-    };
+  const forget = useCallback(() => {
+    setStaff(null);
+    setClient(null);
+    setCompany("");
+    setFavorites([]);
+    setUi(seedUi);
+    setPreview(false);
+    setOperational(false);
+    cache.removeQueries({ queryKey: ["platform"] });
   }, [cache]);
+  // During a preview both are set, and the tab runs on the staff session.
+  const shown = staff ? "superadmin" : client ? "clientadmin" : null;
+  useEffect(() => {
+    const onEnded = (event: Event) => {
+      const { area } = (event as EndedEvent).detail;
+      if (!area || area === shown) forget();
+    };
+    window.addEventListener("myyes-ended", onEnded);
+    return () => window.removeEventListener("myyes-ended", onEnded);
+  }, [forget, shown]);
   const who = (area: "admin" | "client") =>
     (area === "admin" ? staffBase?.name : client?.name) ?? "System";
   return (
@@ -161,6 +165,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
         staff,
         setClient,
         setStaff,
+        forget,
         dark,
         setDark,
         tickets,

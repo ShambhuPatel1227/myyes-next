@@ -6,58 +6,98 @@ import { Link, useNavigate, useOpenHref, useSearch } from "@/lib/navigation";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Eye, EyeOff, Building2, Search } from "lucide-react";
 import { portalHome } from "@/domain/access";
 import { normalizeEmail, portalNext, staffNext, readPasswords } from "@/domain/auth";
-import { passwordRequest, signInProblem, signInWithPassword } from "@/api/platform";
+import {
+  ApiError,
+  passwordRequest,
+  restoreSession,
+  signInProblem,
+  signInWithPassword,
+  type Profile,
+} from "@/api/platform";
 import { clientFromProfile } from "@/domain/roles";
 import { adminHome } from "./nav";
 import { staffFromProfile } from "@/domain/roles";
 import { useDemo } from "./context";
+import { Opening } from "./guard";
 import { useSwitchClient } from "./use-location";
 import { Wordmark } from "./shell";
 import { Button, Modal, Badge } from "./primitives";
 import { toast } from "sonner";
+/** The page someone asked for before signing in, or else their first one. */
+const landing = (profile: Profile, next: string | undefined) =>
+  profile.userType === "staff"
+    ? (staffNext(next) ?? adminHome(staffFromProfile(profile)))
+    : (portalNext(next) ?? portalHome(clientFromProfile(profile)).path);
+
+/** Checks for an existing sign-in first, so a signed-in person never sees the form. */
 export function Login({ admin = false }: { admin?: boolean }) {
   const demo = useDemo();
   const navigate = useNavigate();
+  const search = useSearch();
+  /** Null while checking or moving on; then the form, with what went wrong if anything did. */
+  const [form, setForm] = useState<{ problem: string } | null>(null);
+  const signedIn = admin ? demo.staff : demo.client;
+  useEffect(() => {
+    // The page can remount while a fresh sign-in moves on; only act if we are still here.
+    if (!window.location.pathname.endsWith("/login")) return;
+    if (signedIn) {
+      navigate({
+        to: admin ? adminHome(signedIn) : portalHome(signedIn).path,
+        replace: true,
+      });
+      return;
+    }
+    let here = true;
+    restoreSession(admin ? "superadmin" : "clientadmin")
+      .then((profile) => {
+        if (!here) return;
+        if (profile) navigate({ to: landing(profile, search.next), replace: true });
+        else setForm({ problem: "" });
+      })
+      .catch((error: unknown) => {
+        // An ended session only needs the form. Anything else is worth explaining above it.
+        const ended = error instanceof ApiError && error.status === 401;
+        if (here) setForm({ problem: ended ? "" : signInProblem(error) });
+      });
+    return () => {
+      here = false;
+    };
+    // only on arrival
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return form ? <LoginForm admin={admin} problem={form.problem} /> : <Opening />;
+}
+function LoginForm({ admin, problem }: { admin: boolean; problem: string }) {
+  const demo = useDemo();
   const openHref = useOpenHref();
   const search = useSearch();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(false);
   const [show, setShow] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(problem);
   const [busy, setBusy] = useState(false);
   const [info, setInfo] = useState("");
   const pageRef = useRef<HTMLDivElement>(null);
   useSignInMotion(pageRef);
-  const signedIn = admin ? demo.staff : demo.client;
-  useEffect(() => {
-    // A signed-in person who opens the sign-in page goes straight to their workspace.
-    // The page can remount while a fresh sign-in moves on; only act if we are still here.
-    if (!signedIn || !window.location.pathname.endsWith("/login")) return;
-    navigate({
-      to: admin ? adminHome(signedIn) : portalHome(signedIn).path,
-      replace: true,
-    });
-    // only on arrival
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
   const submit = async () => {
     if (busy) return;
     if (!normalizeEmail(email) || !password) return setError("Email and password are required.");
     setBusy(true);
     setError("");
     try {
-      const profile = await signInWithPassword(normalizeEmail(email), password, admin, remember);
-      if (admin) {
-        const staff = staffFromProfile(profile);
-        demo.setStaff(staff);
-        openHref(staffNext(search.next) ?? adminHome(staff));
-      } else {
-        const client = clientFromProfile(profile);
+      const profile = await signInWithPassword(
+        normalizeEmail(email),
+        password,
+        admin ? "superadmin" : "clientadmin",
+        remember,
+      );
+      if (admin) demo.setStaff(staffFromProfile(profile));
+      else {
         demo.setCompany(profile.company);
-        demo.setClient(client);
-        openHref(portalNext(search.next) ?? portalHome(client).path);
+        demo.setClient(clientFromProfile(profile));
       }
+      openHref(landing(profile, search.next));
     } catch (error) {
       setError(signInProblem(error));
     } finally {

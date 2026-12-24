@@ -107,9 +107,28 @@ export function AreaLayout({ admin = false, children }: { admin?: boolean; child
   const [checked, setChecked] = useState(false);
   const [problem, setProblem] = useState(false);
   const looking = hydrated && !publicPage && !user && !checked;
-  const { setStaff, setClient, setCompany, setPreview, setOperational, company, operational } =
-    demo;
+  const {
+    setStaff,
+    setClient,
+    setCompany,
+    setPreview,
+    setOperational,
+    forget,
+    company,
+    operational,
+  } = demo;
   const previewing = demo.preview || demo.operational;
+  // Each area has its own sign-in. A preview shows the portal but runs on the staff one.
+  const area = admin || previewing ? "superadmin" : "clientadmin";
+  const shown = demo.staff ?? demo.client;
+  const shownId = shown?.id;
+  const someone = Boolean(shown);
+  useEffect(() => {
+    // Look again before sending anyone to sign in: another tab may have changed the account.
+    const again = () => setChecked(false);
+    window.addEventListener("myyes-ended", again);
+    return () => window.removeEventListener("myyes-ended", again);
+  }, []);
   useEffect(() => {
     if (!hydrated || publicPage) return;
     let here = true;
@@ -118,8 +137,10 @@ export function AreaLayout({ admin = false, children }: { admin?: boolean; child
       if (running) return;
       running = true;
       try {
-        const profile = await restoreSession();
+        const profile = await restoreSession(area);
         if (!here) return;
+        // Coming from the other area, or a new person: keep nothing of the last one.
+        if (profile && someone && shownId !== profile.id) forget();
         if (!profile) {
           setStaff(null);
           setClient(null);
@@ -177,11 +198,17 @@ export function AreaLayout({ admin = false, children }: { admin?: boolean; child
     setOperational,
     company,
     operational,
+    area,
+    forget,
+    shownId,
+    someone,
   ]);
   useEffect(() => {
     // During a move between areas this layout can still be mounted on the other area's path.
     if (!path.startsWith(admin ? "/admin" : "/portal")) return;
     if (!hydrated || publicPage || looking || problem) return;
+    // A staff member who just ended a preview is on the way back to the console.
+    if (!admin && !user && demo.staff) return;
     if (!user) {
       // Keep the page they asked for; sign-in only honours safe destinations.
       navigate({
@@ -198,7 +225,19 @@ export function AreaLayout({ admin = false, children }: { admin?: boolean; child
         replace: true,
       });
     }
-  }, [hydrated, publicPage, looking, problem, user, allowed, admin, navigate, path, href]);
+  }, [
+    hydrated,
+    publicPage,
+    looking,
+    problem,
+    user,
+    allowed,
+    admin,
+    navigate,
+    path,
+    href,
+    demo.staff,
+  ]);
   if (publicPage) return children;
   if (problem)
     return (
