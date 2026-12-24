@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useNavigate } from "@/lib/navigation";
 import { Opening } from "@/components/myyes/guard";
 import { restoreSession } from "@/api/platform";
+import type { SessionArea } from "@/domain/platform-contract";
 import { staffFromProfile, clientFromProfile } from "@/domain/roles";
 import { portalHome } from "@/domain/access";
 import { adminHome } from "@/components/myyes/nav";
@@ -12,8 +13,10 @@ export function DemoHome() {
   const navigate = useNavigate();
   useEffect(() => {
     let active = true;
-    restoreSession()
-      .catch(() => null)
+    // Both can be signed in at once; this address belongs to the client portal first.
+    const restore = (area: SessionArea) => restoreSession(area).catch(() => null);
+    restore("clientadmin")
+      .then((client) => client ?? (active ? restore("superadmin") : null))
       .then((profile) => {
         if (active)
           navigate({

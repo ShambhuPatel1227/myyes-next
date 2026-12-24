@@ -465,7 +465,9 @@ export function OrdersPage() {
         {!staff.platformRole && staff.role === "ticket_viewer" && (
           <Button
             onClick={() => {
-              void endSession().catch(() => toast.error("Server sign-out could not be confirmed."));
+              void endSession("superadmin").catch(() =>
+                toast.error("Server sign-out could not be confirmed."),
+              );
               navigate({ to: "/admin/login" });
             }}
           >

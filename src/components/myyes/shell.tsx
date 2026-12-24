@@ -50,6 +50,30 @@ import { portalGroups, adminGroups } from "./nav";
 import { useNavMarker, usePageEnter, usePopIn } from "./motion";
 import { Wordmark } from "./logo";
 export { Wordmark };
+/** The portal has its own sign-in, so it gets its own tab and the console stays open. */
+export function ClientPortalLink({
+  className,
+  onClick,
+  children,
+}: {
+  className?: string;
+  onClick?: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Link
+      to="/portal/login"
+      target="_blank"
+      rel="noopener"
+      className={className}
+      onClick={() => onClick?.()}
+    >
+      {children}
+      <span className="sr-only"> (opens in a new tab)</span>
+      <ArrowUpRight size={14} aria-hidden />
+    </Link>
+  );
+}
 export function Shell({ children, admin = false }: { children: ReactNode; admin?: boolean }) {
   const demo = useDemo();
   const user = sessionUser(admin ? demo.staff : demo.client);
@@ -306,7 +330,9 @@ export function Shell({ children, admin = false }: { children: ReactNode; admin?
     navigate({ to: "/admin/clients" });
   };
   const signOut = () => {
-    void endSession().catch(() => toast.error("Server sign-out could not be confirmed."));
+    void endSession(admin ? "superadmin" : "clientadmin").catch(() =>
+      toast.error("Server sign-out could not be confirmed."),
+    );
     navigate({ to: admin ? "/admin/login" : "/portal/login" });
   };
   return (
@@ -492,9 +518,13 @@ export function Shell({ children, admin = false }: { children: ReactNode; admin?
                     >
                       <CircleHelp size={16} /> Replay tour
                     </button>
-                    <Link to={admin ? "/portal/login" : "/admin/login"}>
-                      Open {admin ? "client portal" : "staff console"}
-                    </Link>
+                    {admin ? (
+                      <ClientPortalLink onClick={() => setUserMenu(false)}>
+                        Open client portal
+                      </ClientPortalLink>
+                    ) : (
+                      <Link to="/admin/login">Open staff console</Link>
+                    )}
                     {admin && (
                       <button
                         onClick={() => {
@@ -588,10 +618,7 @@ export function Shell({ children, admin = false }: { children: ReactNode; admin?
                 {unread > 0 && <i />}
               </button>
               {admin ? (
-                <Link to="/portal/login" className="action portal-link">
-                  Client Portal
-                  <ArrowUpRight size={14} />
-                </Link>
+                <ClientPortalLink className="action portal-link">Client Portal</ClientPortalLink>
               ) : (
                 <span className="avatar avatar-small">
                   {user.name

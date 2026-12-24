@@ -4,6 +4,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api } from "@/api/platform";
 import { rolesOptions } from "@/api/roles";
+import type { SessionArea } from "@/domain/platform-contract";
 import { can } from "@/domain/myyes";
 import { useDemo } from "./context";
 import { AdminHeading, DataTable } from "./admin-ui";
@@ -31,6 +32,8 @@ export function PlatformUsers({
 }) {
   const demo = useDemo();
   const actor = (portal ? demo.client : demo.staff)!;
+  // A staff member previewing the portal still acts through their own staff session.
+  const area = portal && !demo.preview && !demo.operational ? "clientadmin" : "superadmin";
   const type = staff ? "staff" : "client";
   const create = can(actor, staff ? "create-staff" : "create-users");
   const edit = can(actor, "manage-users");
@@ -42,7 +45,7 @@ export function PlatformUsers({
   const [access, setAccess] = useState<Account | null>(null);
   const scope = useQuery({
     queryKey: ["platform", actor.email, "scope"],
-    queryFn: () => api<ScopeOptions>("/access/scope"),
+    queryFn: () => api<ScopeOptions>(area, "/access/scope"),
   });
   const companyId = company ? scope.data?.clients.find((c) => c.name === company)?.id : undefined;
   const users = useQuery({
@@ -50,14 +53,18 @@ export function PlatformUsers({
     queryKey: ["platform", actor.email, "users", type, page, search, companyId],
     queryFn: () =>
       api<{ items: Account[]; total: number }>(
+        area,
         `/users?userType=${type}&page=${page}&pageSize=25&search=${encodeURIComponent(search)}${companyId ? "&clientId=" + companyId : ""}`,
       ),
     retry: false,
   });
-  const roles = useQuery({ ...rolesOptions(actor.email), enabled: !!selected && (create || edit) });
+  const roles = useQuery({
+    ...rolesOptions(actor.email, area),
+    enabled: !!selected && (create || edit),
+  });
   const save = useMutation({
     mutationFn: ({ path, body }: { path: string; body?: unknown }) =>
-      api(path, { method: current && body ? "PATCH" : "POST", body }),
+      api(area, path, { method: current && body ? "PATCH" : "POST", body }),
     onSuccess: () => {
       select(null);
       void users.refetch();
@@ -83,6 +90,7 @@ export function PlatformUsers({
           account={access}
           options={scope.data}
           actor={actor.email}
+          area={area}
           close={() => setAccess(null)}
         />
       )}
@@ -299,22 +307,24 @@ function AccountScope({
   account,
   options,
   actor,
+  area,
   close,
 }: {
   account: Account;
   options: ScopeOptions;
   actor: string;
+  area: SessionArea;
   close: () => void;
 }) {
   const path = "/users/" + account.id;
   const detail = useQuery({
     queryKey: ["platform", actor, "account", account.id],
-    queryFn: () => api<AccountAccess>(path),
+    queryFn: () => api<AccountAccess>(area, path),
     retry: false,
     gcTime: 0,
   });
   const save = useMutation({
-    mutationFn: (body: unknown) => api(path + "/scope", { method: "PUT", body }),
+    mutationFn: (body: unknown) => api(area, path + "/scope", { method: "PUT", body }),
     onSuccess: () => {
       toast.success("Access updated.");
       close();

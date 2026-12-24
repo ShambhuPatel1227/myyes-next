@@ -8,6 +8,9 @@
   before Next's own back-button listener.
 - Session data lives in `DemoProvider` (`context.tsx`). Never write it to localStorage.
   The one thing kept there is whether a user has closed the product tour (`src/lib/tour-status.ts`).
+- Staff (`superadmin`) and client (`clientadmin`) sign-ins are independent: each has its own cookie,
+  tokens, lock and channel in `src/api/platform.ts`. Always pass the right area to `api()`. A staff
+  preview of the portal uses `superadmin`.
 - Permission checks go through `can()`. Rules belong in `src/domain`, not in components.
 
 <!-- BEGIN:nextjs-agent-rules -->
