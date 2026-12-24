@@ -3,10 +3,11 @@
 - Import `Link`, `useNavigate`, `useSearch` and friends from `@/lib/navigation`, not from
   `next/link` or `next/navigation`: they keep URL filters typed and respect unsaved forms.
 - New URL filters go in `searchSchema` (`src/domain/myyes.ts`).
-- A new page is `src/app/<area>/<name>/page.tsx` plus an entry in `src/components/myyes/nav.ts`.
+- A new page is `src/app/<area>/<name>/page.tsx` plus an entry in `src/components/myyes/nav.ts`. Its key must be in the backend's module registry (`docs/module-registry.md` there); a test checks menus, pages and buttons against `src/domain/access-registry.json`.
 - `src/lib/pop-guard.ts` must stay registered in `src/instrumentation-client.ts`: it has to run
   before Next's own back-button listener.
 - Session data lives in `DemoProvider` (`context.tsx`). Never write it to localStorage.
+  The one thing kept there is whether a user has closed the product tour (`src/lib/tour-status.ts`).
 - Permission checks go through `can()`. Rules belong in `src/domain`, not in components.
 
 <!-- BEGIN:nextjs-agent-rules -->

@@ -2,7 +2,7 @@
 
 import { Link } from "@/lib/navigation";
 import { ArrowLeft, MapPinOff } from "lucide-react";
-import { portalHome } from "@/domain/access";
+import { backToHome } from "@/domain/access";
 import { sessionUser } from "@/domain/myyes";
 import { useDemo } from "./context";
 import { useLocationView } from "./use-location";
@@ -12,8 +12,7 @@ export function AccessDenied({ kind }: { kind: "location" | "page" }) {
   const demo = useDemo();
   const view = useLocationView();
   const user = sessionUser(demo.client);
-  const features = demo.db.clients.find((c) => c.name === demo.company)?.features ?? null;
-  const home = portalHome(user, features);
+  const home = backToHome(user);
   return (
     <section className="access-denied" aria-labelledby="access-denied-title">
       <MapPinOff size={26} aria-hidden="true" />
@@ -45,10 +44,12 @@ export function AccessDenied({ kind }: { kind: "location" | "page" }) {
           </dd>
         </div>
       </dl>
-      <Link className="action action-primary" to={home.path} search={{}}>
-        <ArrowLeft size={15} />
-        {home.key === "dashboard" ? "Back to my dashboard" : "Back to Invoices"}
-      </Link>
+      {home && (
+        <Link className="action action-primary" to={home.path} search={{}}>
+          <ArrowLeft size={15} />
+          {home.label}
+        </Link>
+      )}
     </section>
   );
 }

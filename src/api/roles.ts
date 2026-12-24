@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import type { Permission, Role, RoleScope } from "@/domain/roles";
+import type { ClientPage, Permission, Role, RoleScope } from "@/domain/roles";
 import { api, ApiError, getProfile } from "./platform";
 
 /** Bad requests and refusals give the same answer again; only outages are worth a retry. */
@@ -40,5 +40,24 @@ export type RolePatch = Partial<{
 export const createRole = (body: NewRole) => api<RoleSaved>("/roles", { method: "POST", body });
 export const updateRole = (id: number, body: RolePatch) =>
   api<RoleSaved>(`/roles/${id}`, { method: "PATCH", body });
-export const saveRolePermissions = (id: number, permissions: string[]) =>
-  api<RoleSaved>(`/roles/${id}/permissions`, { method: "PUT", body: { permissions } });
+/** `version` is the role's version when editing began; the platform answers 409 if it moved on. */
+export const saveRolePermissions = (id: number, permissions: string[], version: number) =>
+  api<RoleSaved>(`/roles/${id}/permissions`, { method: "PUT", body: { permissions, version } });
+
+export const clientListOptions = (email: string) =>
+  queryOptions({
+    queryKey: key(email, "clients"),
+    queryFn: async () =>
+      (await api<{ clients: { id: number; name: string }[] }>("/access/scope")).clients,
+    retry,
+  });
+export const clientPagesOptions = (email: string, clientId: number) =>
+  queryOptions({
+    queryKey: [...key(email, "client-pages"), clientId] as const,
+    queryFn: () => api<ClientPage[]>(`/clients/${clientId}/pages`),
+    retry,
+  });
+export const saveClientPages = (
+  clientId: number,
+  pages: Pick<ClientPage, "code" | "isEnabled">[],
+) => api<ClientPage[]>(`/clients/${clientId}/pages`, { method: "PUT", body: { pages } });

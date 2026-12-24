@@ -111,7 +111,7 @@ export function ApprovalPanel({ ticket }: { ticket: Ticket }) {
       </div>
     );
   const positions = ticket.request?.positions ?? ticket.order?.positions ?? 0;
-  if (!can(user, "manage", { preview: demo.preview }))
+  if (!can(user, "approve-client-order", { preview: demo.preview }))
     return (
       <div className="approval-panel">
         <h3>

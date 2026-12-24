@@ -1,16 +1,24 @@
 import { isWaiting, reachedYes } from "./approvals";
 import { jobNo } from "./job-orders";
+import { can, type User } from "./myyes";
 import type { Ticket, TicketEvent } from "@/api/mock";
 import { linkedReplacement, replacementCapacity } from "./order-intake";
 
 /** Client Requests & Questions rules (inventory: tickets.html, ticket_actions.apply_customer_reply). */
 
-export const KIND_FEATURE: Record<string, string> = {
-  Question: "questions",
-  "New order": "orders",
-  "Associate request": "headcount",
-  "Named workers": "ratings",
-};
+/** Each request type's key: the module it belongs to, and the page that stands for it in preview. */
+const KIND_KEYS = [
+  ["Question", "questions", "questions"],
+  ["New order", "orders", "orders"],
+  ["Associate request", "associate-request", "headcount"],
+  ["Named workers", "worker-request", "ratings"],
+] as const;
+/** The request types a person may see. A preview only knows the client's pages. */
+export const visibleKinds = (user: User, preview = false): string[] =>
+  KIND_KEYS.filter(([, key, page]) => can(user, preview ? page : key)).map(([kind]) => kind);
+/** The request types a person may send. */
+export const sendableKinds = (user: User): string[] =>
+  KIND_KEYS.map(([kind]) => kind).filter((kind) => can(user, requestCapability(kind)));
 export const CLOSED_STATUSES = ["Closed", "Resolved", "Declined", "Cancelled", "Intake closed"];
 export const REQUEST_VIEWS: [string, string][] = [
   ["all", "All"],

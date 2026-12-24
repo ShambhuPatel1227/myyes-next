@@ -1,7 +1,7 @@
 import type { Associate, Ticket } from "@/api/mock";
 import type { Requisition } from "@/api/orders-mock";
 import { can, type User } from "./myyes";
-import { PAGE_ACCESS_KEYS } from "./settings";
+import { PAGE_ACCESS_GROUPS, PAGE_ACCESS_KEYS } from "./settings";
 
 /** What each client role is for, shown where a role is chosen. */
 export const CLIENT_ROLES = [
@@ -12,12 +12,17 @@ export const CLIENT_ROLES = [
 ] as const;
 
 /** The first page a person may open: the dashboard, or for Finance the invoices. */
-export function portalHome(user: User, features: string[] | null = null) {
-  const key =
-    PAGE_ACCESS_KEYS.find(
-      (k) => can(user, k) && (k === "dashboard" || !features || features.includes(k)),
-    ) ?? "dashboard";
+export function portalHome(user: User) {
+  const key = PAGE_ACCESS_KEYS.find((k) => can(user, k)) ?? "dashboard";
   return { key, path: `/portal/${key.replaceAll("_", "-")}` };
+}
+
+/** The text of a link back to that page, or null when the person cannot open any page. */
+export function backToHome(user: User) {
+  const { key, path } = portalHome(user);
+  if (!can(user, key)) return null;
+  const name = PAGE_ACCESS_GROUPS.flatMap((g) => g.pages).find(([k]) => k === key)?.[1];
+  return { path, label: key === "dashboard" ? "Back to my dashboard" : `Back to ${name}` };
 }
 
 interface Records {

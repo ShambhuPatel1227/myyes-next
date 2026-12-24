@@ -152,7 +152,7 @@ export function OrderForm({
     selected: view.selected,
   });
   const rule = demo.db.approvalRules[client?.id ?? ""] ?? defaultRule;
-  const canApprove = can(demo.client, "manage", { preview: demo.preview });
+  const canApprove = can(demo.client, "approve-client-order", { preview: demo.preview });
   const approvers = approversFor(
     demo.db.users,
     client?.id ?? "",
@@ -303,14 +303,16 @@ export function OrderForm({
           {saveTemplate && " It was also saved as an order template."}
         </p>
         <div className="intake-success-actions">
-          <Link
-            className="action action-primary"
-            to="/portal/requests"
-            search={{ ticket: saved.id }}
-          >
-            Open ticket
-            <ArrowUpRight size={15} />
-          </Link>
+          {can(demo.client, "requests") && (
+            <Link
+              className="action action-primary"
+              to="/portal/requests"
+              search={{ ticket: saved.id }}
+            >
+              Open ticket
+              <ArrowUpRight size={15} />
+            </Link>
+          )}
           <Link className="action" to="/portal/orders/$id" params={{ id: saved.id }}>
             Track this order
           </Link>

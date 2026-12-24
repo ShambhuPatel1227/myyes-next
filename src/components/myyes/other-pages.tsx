@@ -658,7 +658,7 @@ function ResourcePage({ safety = false }: { safety?: boolean }) {
                 {
                   [
                     "Source refresh may lag. Each view shows its data availability and reporting period.",
-                    "Client admins can submit new orders. Viewers can submit questions and associate requests.",
+                    "Client admins can submit new orders. Viewers can submit questions and associate requests when those pages are selected for them.",
                     "Reporting weeks start Sunday. All dates and times use America/Denver.",
                     "Open Requests & Questions to continue a conversation, or submit a new question.",
                   ][i]

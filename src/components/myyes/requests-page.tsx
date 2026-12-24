@@ -7,7 +7,6 @@ import { toast } from "sonner";
 import { NOW, type Ticket } from "@/api/mock";
 import { sessionUser, can, dateLabel } from "@/domain/myyes";
 import {
-  KIND_FEATURE,
   PAGE_SIZE,
   REQUEST_VIEWS,
   WORKER_OUTCOME_LABELS,
@@ -19,6 +18,7 @@ import {
   replacementLink,
   replyCopy,
   sourceLink,
+  visibleKinds,
   visibleRequests,
 } from "@/domain/requests";
 import { jobNo } from "@/domain/job-orders";
@@ -57,15 +57,11 @@ export function Requests() {
   const user = sessionUser(demo.client);
   const me = user.name;
   const client = demo.db.clients.find((c) => c.name === demo.company);
-  const kinds = Object.entries(KIND_FEATURE)
-    .filter(
-      ([, f]) => (user.platformRole || !client || client.features.includes(f)) && can(user, f),
-    )
-    .map(([k]) => k);
+  const kinds = visibleKinds(user, demo.preview || demo.operational);
   const canOrder = can(user, "write", { preview: demo.preview });
   const showScope = can(user, "manage") && !demo.preview && kinds.includes("New order");
   const scope = showScope && search.scope === "company" ? "company" : "mine";
-  const approver = can(user, "manage", { preview: demo.preview });
+  const approver = can(user, "approve-client-order", { preview: demo.preview });
   const base = {
     company: demo.company,
     me,

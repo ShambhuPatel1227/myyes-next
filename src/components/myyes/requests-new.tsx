@@ -33,7 +33,7 @@ import {
   workerRequestProblems,
   type RequestType,
 } from "@/domain/request-intake";
-import { requestCapability, KIND_FEATURE } from "@/domain/requests";
+import { sendableKinds } from "@/domain/requests";
 import { jobNo } from "@/domain/job-orders";
 import { useRequisitions, useWorkspace } from "./use-data";
 import { useDemo } from "./context";
@@ -725,9 +725,7 @@ export function NewRequestPage() {
   const navigate = useNavigate();
   const view = useLocationView();
   const user = sessionUser(demo.client);
-  const kinds = Object.entries(KIND_FEATURE)
-    .filter(([kind]) => can(user, requestCapability(kind)))
-    .map(([k]) => k);
+  const kinds = sendableKinds(user);
   const held = Boolean(
     view.selected &&
     demo.db.locations.some((l) => l.name === view.selected && (l.hold || !l.owner)),

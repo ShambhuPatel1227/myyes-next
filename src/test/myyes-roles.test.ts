@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { withGrants } from "./access-fixture";
 import { can } from "@/domain/myyes";
 import {
+  beyondClientAdmin,
   coverage,
   groupModules,
   heldBy,
@@ -29,6 +30,7 @@ const permission = (code: string, extra: Partial<Permission> = {}): Permission =
     userType: "staff",
     moduleActive: true,
     isPage: false,
+    parentModule: null,
     ...extra,
   };
 };
@@ -50,6 +52,7 @@ const role = (extra: Partial<Role> = {}): Role => ({
   requiresPageList: false,
   permissions: ["reports.view"],
   assignable: true,
+  version: 1,
   ...extra,
 });
 
@@ -86,6 +89,36 @@ describe("modules and permissions", () => {
     expect(searchModules(modules, "export").map((m) => m.permissions.length)).toEqual([1]);
     expect(searchModules(modules, "nothing")).toEqual([]);
   });
+});
+
+describe("submodules", () => {
+  it("lists a submodule under its parent, wherever the platform sends it", () => {
+    const nested = groupModules([
+      permission("notes.view", { parentModule: "visits" }),
+      permission("reports.view"),
+      permission("visits.view"),
+      permission("lost.view", { parentModule: "not_listed" }),
+    ]);
+    expect(nested.map((m) => m.code)).toEqual(["reports", "visits", "notes", "lost"]);
+  });
+});
+
+describe("Client Admin reach", () => {
+  const client = (id: number, code: string, permissions: string[]) =>
+    role({ id, code, userType: "client", scope: "site", permissions });
+  const admin = client(1, "client_admin", ["orders.view", "invoices.view"]);
+  const finance = client(2, "finance", ["invoices.view"]);
+  const roles = [admin, finance, role()];
+  it("warns when a client role would hold more than Client Admin", () => {
+    expect(beyondClientAdmin(finance, new Set(["invoices.view"]), roles)).toEqual([]);
+    expect(beyondClientAdmin(finance, new Set(["orders.view", "nps.view"]), roles)).toEqual([
+      "nps.view",
+    ]);
+  });
+  it("warns when Client Admin would lose what another client role holds", () =>
+    expect(beyondClientAdmin(admin, new Set(["orders.view"]), roles)).toEqual(["invoices.view"]));
+  it("leaves staff roles alone", () =>
+    expect(beyondClientAdmin(role(), new Set(["anything.view"]), roles)).toEqual([]));
 });
 
 describe("role rules", () => {

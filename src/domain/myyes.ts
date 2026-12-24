@@ -10,6 +10,8 @@ export type Role =
 /** A client user's role in their company. It sets their default pages; `role` stays Admin or Viewer. */
 export type ClientRole = "HR Director" | "Site Manager" | "Supervisor" | "Finance";
 export interface User {
+  /** The platform's id for this account. */
+  id?: number;
   email: string;
   name: string;
   role: string;
@@ -35,14 +37,23 @@ export function sessionUser(user: User | null): User {
   return user;
 }
 
+const PREVIEW_BLOCKED = [
+  "write",
+  "export",
+  "settings",
+  "edit-settings",
+  "manage",
+  "reply",
+  "approve-client-order",
+];
+
 export function can(
   user: User | null | undefined,
   capability: string,
   context?: { preview?: boolean },
 ) {
   if (!user?.platformRole) return false;
-  if (context?.preview && ["write", "export", "settings", "manage", "reply"].includes(capability))
-    return false;
+  if (context?.preview && PREVIEW_BLOCKED.includes(capability)) return false;
   if (capability === "roles") return user.area === "admin" && user.consoleAdmin === true;
   return user.capabilities?.includes(capability) === true;
 }

@@ -43,7 +43,7 @@ import { jobNo } from "@/domain/job-orders";
 import { PAGE_ACCESS_KEYS } from "@/domain/settings";
 import { clientOrders } from "@/domain/portal-orders";
 import { activeOrders, clientOrderList, shortfall, startingShort } from "@/domain/tracker";
-import { KIND_FEATURE, visibleRequests } from "@/domain/requests";
+import { visibleKinds, visibleRequests } from "@/domain/requests";
 import { ActiveOrders } from "./order-tracker";
 import { useWidgetViews } from "./dashboard-widgets";
 import { exportPDF } from "@/domain/exports";
@@ -144,12 +144,8 @@ export function Dashboard() {
     preview: demo.preview,
     allowed: can(user, "dashboard-export", { preview: demo.preview }),
   });
-  const kinds = Object.entries(KIND_FEATURE)
-    .filter(
-      ([, f]) => (user.platformRole || !client || client.features.includes(f)) && can(user, f),
-    )
-    .map(([k]) => k);
-  const approver = can(user, "manage", { preview: demo.preview });
+  const kinds = visibleKinds(user, demo.preview || demo.operational);
+  const approver = can(user, "approve-client-order", { preview: demo.preview });
   const mine = {
     company: demo.company,
     me: user.name,
@@ -158,7 +154,8 @@ export function Dashboard() {
     approver,
     sites: useSiteScope(),
   };
-  const toApprove = approver ? visibleRequests(demo.tickets, mine).filter(isWaiting) : [];
+  const toApprove =
+    approver && sees("requests") ? visibleRequests(demo.tickets, mine).filter(isWaiting) : [];
   const needsReply = visibleRequests(demo.tickets, { ...mine, view: "reply" });
   const requestList = (needsReply.length ? needsReply : visibleRequests(demo.tickets, mine)).slice(
     0,
@@ -258,7 +255,7 @@ export function Dashboard() {
           {exportBlocked && <b className="export-note"> {exportBlocked}</b>}
         </span>
       </div>
-      {!demo.preview && requestList.length > 0 && (
+      {!demo.preview && sees("requests") && requestList.length > 0 && (
         <div className="reply-strip">
           <div className="reply-intro">
             <span className="reply-icon">
@@ -532,10 +529,12 @@ export function Dashboard() {
             help.
           </p>
         </div>
-        <Link to="/portal/questions" className="action">
-          Ask a question
-          <ArrowUpRight size={15} />
-        </Link>
+        {sees("questions") && (
+          <Link to="/portal/questions" className="action">
+            Ask a question
+            <ArrowUpRight size={15} />
+          </Link>
+        )}
       </div>
       <p className="data-disclaimer">
         *These metrics depend on timely and accurate order entry. Fictional demo data; no live

@@ -42,7 +42,6 @@ export interface DemoUi {
   views: Record<string, SavedView[]>;
   subs: Subscription[];
   templates: OrderTemplate[];
-  toured: { portal: boolean; admin: boolean };
   /** Times of failed sign-ins from this browser, for the lockout rule. */
   failures: number[];
   /** Orders section: last view per staff email, chosen table columns. */
@@ -68,7 +67,6 @@ const seedUi: DemoUi = {
     },
   ],
   templates: [],
-  toured: { portal: false, admin: false },
   failures: [],
   ordersView: {},
   orderColumns: null,
@@ -217,7 +215,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
           setDb(seedAdmin);
           setPreview(false);
           setOperational(false);
-          setUi((u) => ({ ...seedUi, toured: u.toured, failures: u.failures, density: u.density }));
+          setUi((u) => ({ ...seedUi, failures: u.failures, density: u.density }));
         },
       }}
     >

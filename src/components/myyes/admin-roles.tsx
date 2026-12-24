@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronDown, Lock, Minus, Pencil, Plus, Search } from "lucide-react";
+import { Check, ChevronDown, Lock, Minus, Pencil, Plus, Search, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError, type Profile } from "@/api/platform";
 import {
@@ -18,6 +18,7 @@ import {
 import { can } from "@/domain/myyes";
 import {
   actionLabel,
+  beyondClientAdmin,
   coverage,
   groupModules,
   heldBy,
@@ -36,6 +37,7 @@ import {
   type RoleScope,
   type UserType,
 } from "@/domain/roles";
+import { ClientPages } from "./client-pages";
 import { useDemo } from "./context";
 import { Badge, Button, Empty, Modal, Section } from "./primitives";
 import { AdminHeading, Choose, Confirm, Kpis, Tabs, useFilters } from "./admin-ui";
@@ -120,7 +122,7 @@ function Workspace({
 }) {
   const [f, set] = useFilters();
   const [adding, setAdding] = useState(false);
-  const tab = f.tab === "matrix" ? "matrix" : "roles";
+  const tab = f.tab === "matrix" || f.tab === "clients" ? f.tab : "roles";
   const shown = roles.filter(
     (r) =>
       (!f.type || r.userType === f.type) &&
@@ -166,40 +168,45 @@ function Workspace({
         tabs={[
           ["roles", "Roles"],
           ["matrix", "Access by module"],
+          ["clients", "Client pages"],
         ]}
       />
-      <div className="filter-panel">
-        <label className="search-field">
-          <Search size={15} />
-          <input
-            aria-label="Search roles"
-            placeholder="Search roles"
-            value={f.q ?? ""}
-            onChange={(e) => set({ q: e.target.value })}
+      {tab !== "clients" && (
+        <div className="filter-panel">
+          <label className="search-field">
+            <Search size={15} />
+            <input
+              aria-label="Search roles"
+              placeholder="Search roles"
+              value={f.q ?? ""}
+              onChange={(e) => set({ q: e.target.value })}
+            />
+          </label>
+          <Choose
+            label="For"
+            value={f.type ?? (tab === "matrix" ? "staff" : "")}
+            onChange={(v) => set({ type: v })}
+            options={[
+              ...(tab === "matrix" ? [] : [["", "Everyone"] as [string, string]]),
+              ["staff", TYPE_LABELS.staff],
+              ["client", TYPE_LABELS.client],
+            ]}
           />
-        </label>
-        <Choose
-          label="For"
-          value={f.type ?? (tab === "matrix" ? "staff" : "")}
-          onChange={(v) => set({ type: v })}
-          options={[
-            ...(tab === "matrix" ? [] : [["", "Everyone"] as [string, string]]),
-            ["staff", TYPE_LABELS.staff],
-            ["client", TYPE_LABELS.client],
-          ]}
-        />
-        <Choose
-          label="Status"
-          value={f.status ?? ""}
-          onChange={(v) => set({ status: v })}
-          options={[
-            ["", "All"],
-            ["active", "Active"],
-            ["inactive", "Inactive"],
-          ]}
-        />
-      </div>
-      {tab === "matrix" ? (
+          <Choose
+            label="Status"
+            value={f.status ?? ""}
+            onChange={(v) => set({ status: v })}
+            options={[
+              ["", "All"],
+              ["active", "Active"],
+              ["inactive", "Inactive"],
+            ]}
+          />
+        </div>
+      )}
+      {tab === "clients" ? (
+        <ClientPages email={email} />
+      ) : tab === "matrix" ? (
         <AccessMatrix
           roles={shown}
           modules={modules}
@@ -227,6 +234,7 @@ function Workspace({
               key={open.id}
               email={email}
               role={open}
+              roles={roles}
               modules={modulesFor(modules, open.userType)}
               readOnly={readOnlyReason(open, me.role.id)}
             />
@@ -315,28 +323,37 @@ function useRoleFailed(email: string) {
 function RoleDetail({
   email,
   role,
+  roles,
   modules,
   readOnly,
 }: {
   email: string;
   role: Role;
+  roles: Role[];
   modules: Module[];
   readOnly: string | null;
 }) {
   const saved = heldBy(role, modules);
-  const [draft, setDraft] = useState<ReadonlySet<string> | null>(null);
+  // The version is the one the edit began from: the list reloads by itself in the background.
+  const [draft, setDraft] = useState<{ held: ReadonlySet<string>; version: number } | null>(null);
   const [expanded, setExpanded] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState(false);
   const [ask, setAsk] = useState<Ask>(null);
   const roleSaved = useRoleSaved(email);
   const roleFailed = useRoleFailed(email);
-  const held = draft ?? saved;
+  const held = draft?.held ?? saved;
   const { added, removed } = permissionChanges(saved, held);
   const dirty = added + removed > 0;
+  const stale = dirty && draft !== null && draft.version !== role.version;
+  const beyond = beyondClientAdmin(role, held, roles);
+  const names = new Map(modules.flatMap((m) => m.permissions.map((p) => [p.code, p.name])));
+  /** Saving this role's details from here also raises its version. That must not block the edit. */
+  const ownChange = (after: RoleSaved) =>
+    setDraft((d) => (d && after.version === d.version + 1 ? { ...d, version: after.version } : d));
   const guard = useLeaveGuard(dirty, ["role", "tab"]);
   const save = useMutation({
-    mutationFn: () => saveRolePermissions(role.id, [...held]),
+    mutationFn: () => saveRolePermissions(role.id, [...held], draft?.version ?? role.version),
     onSuccess: (after) => {
       roleSaved(after);
       setDraft(null);
@@ -348,12 +365,17 @@ function RoleDetail({
     mutationFn: (isActive: boolean) => updateRole(role.id, { isActive }),
     onSuccess: (after) => {
       roleSaved(after);
+      ownChange(after);
       toast.success(`${after.name} ${after.isActive ? "reactivated" : "deactivated"}`);
     },
     onError: roleFailed,
   });
   const locked = readOnly !== null || save.isPending;
-  const change = (codes: string[], on: boolean) => setDraft(withPermissions(held, codes, on));
+  const change = (codes: string[], on: boolean) =>
+    setDraft({
+      held: withPermissions(held, codes, on),
+      version: dirty && draft ? draft.version : role.version,
+    });
   const searching = query.trim() !== "";
   const shown = searchModules(modules, query);
   const codes = shown.flatMap((m) => m.permissions.map((p) => p.code));
@@ -429,7 +451,7 @@ function RoleDetail({
           </dd>
         </div>
       </dl>
-      {(readOnly || role.requiresPageList) && (
+      {(readOnly || role.requiresPageList || beyond.length > 0) && (
         <div className="role-notes">
           {readOnly && (
             <div className="info-banner">
@@ -440,6 +462,17 @@ function RoleDetail({
           {role.requiresPageList && (
             <div className="info-banner">
               People in this role only see the pages chosen for each of them.
+            </div>
+          )}
+          {beyond.length > 0 && (
+            <div className="info-banner">
+              <TriangleAlert size={15} aria-hidden="true" />
+              <span>
+                {role.code === "client_admin"
+                  ? "Other client roles hold permissions this role lacks, so Client Admins cannot manage people in them: "
+                  : "Client Admin lacks some of these permissions, so Client Admins cannot manage people in this role: "}
+                {beyond.map((code) => names.get(code) ?? code).join(", ")}.
+              </span>
             </div>
           )}
         </div>
@@ -504,11 +537,12 @@ function RoleDetail({
               .filter(Boolean)
               .join(", ")}
             , not saved yet
+            {stale && ". Someone else changed this role. Discard to see the latest version."}
           </span>
           <Button disabled={save.isPending} onClick={() => setDraft(null)}>
             Discard
           </Button>
-          <Button primary disabled={locked} onClick={() => save.mutate()}>
+          <Button primary disabled={locked || stale} onClick={() => save.mutate()}>
             {save.isPending ? "Saving…" : "Save permissions"}
           </Button>
         </div>
@@ -519,7 +553,10 @@ function RoleDetail({
           role={role}
           roles={[]}
           onClose={() => setEditing(false)}
-          onSaved={() => setEditing(false)}
+          onSaved={(after) => {
+            ownChange(after);
+            setEditing(false);
+          }}
         />
       </Modal>
       <Confirm ask={ask} onClose={() => setAsk(null)} />
@@ -549,7 +586,7 @@ function ModuleRow({
   ];
   const body = `module-${module.code}`;
   return (
-    <div className="module-row">
+    <div className={`module-row ${module.parent ? "is-submodule" : ""}`}>
       <div className="module-head">
         <input
           type="checkbox"
@@ -658,7 +695,7 @@ function AccessMatrix({
               const open = expanded.includes(m.code);
               return (
                 <tbody key={m.code}>
-                  <tr>
+                  <tr className={m.parent ? "is-submodule" : undefined}>
                     <th scope="row">
                       <button
                         className="matrix-module"

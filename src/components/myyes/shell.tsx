@@ -31,9 +31,10 @@ import { locationPages, useLocationView, useSiteScope, useSwitchClient } from ".
 import { namesOtherSite } from "@/domain/access";
 import { NEAR_HOURS, nearLine, watchlist, within } from "@/domain/conversions";
 import { dueAlerts, hearsClient } from "@/domain/notifications";
-import { KIND_FEATURE, visibleRequests } from "@/domain/requests";
+import { visibleKinds, visibleRequests } from "@/domain/requests";
 import { NOW } from "@/api/mock";
 import { endSession } from "@/api/platform";
+import { useTourStatus } from "@/lib/tour-status";
 import { isClosed } from "@/domain/admin";
 import { daysBetween, scopeClients } from "./admin-ui";
 import { StaffNotificationPrefs } from "./settings-tabs";
@@ -68,6 +69,7 @@ export function Shell({ children, admin = false }: { children: ReactNode; admin?
   const [prefs, setPrefs] = useState(false);
   const [assistant, setAssistant] = useState(false);
   const [replay, setReplay] = useState(false);
+  const tour = useTourStatus(user.id);
   const workspace = useWorkspaceQuery();
   const [userMenu, setUserMenu] = useState(false);
   const [globalSearch, setGlobalSearch] = useState(false);
@@ -120,17 +122,18 @@ export function Shell({ children, admin = false }: { children: ReactNode; admin?
   const ownRequests = {
     company: demo.company,
     me: user.name,
-    kinds: Object.entries(KIND_FEATURE)
-      .filter(
-        ([, f]) =>
-          can(user, f) &&
-          (user.platformRole || !portalClient || portalClient.features.includes(f)) &&
-          (!lease || lease.pages.includes(f)),
-      )
-      .map(([k]) => k),
+    kinds: visibleKinds(
+      lease
+        ? {
+            ...user,
+            capabilities: (user.capabilities ?? []).filter((k) => lease.pages.includes(k)),
+          }
+        : user,
+      previewing,
+    ),
     scope: "mine" as const,
     sites: siteScope,
-    approver: can(user, "manage", { preview: demo.preview }),
+    approver: can(user, "approve-client-order", { preview: demo.preview }),
   };
   const toAnswer = admin
     ? 0
@@ -904,13 +907,10 @@ export function Shell({ children, admin = false }: { children: ReactNode; admin?
           {assistant && <Assistant admin={admin} open onClose={() => setAssistant(false)} />}
           <Tour
             admin={admin}
-            open={replay || (!previewing && !demo.ui.toured[admin ? "admin" : "portal"])}
+            open={replay || (!previewing && !tour.done)}
             onClose={() => {
               setReplay(false);
-              demo.setUi((u) => ({
-                ...u,
-                toured: { ...u.toured, [admin ? "admin" : "portal"]: true },
-              }));
+              tour.finish();
             }}
           />
         </>
