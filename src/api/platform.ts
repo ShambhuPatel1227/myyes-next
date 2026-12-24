@@ -139,11 +139,30 @@ function renew() {
   return renewing;
 }
 
+interface CallOptions {
+  method?: "GET" | "POST" | "PUT" | "PATCH";
+  body?: unknown;
+  /** Makes a repeated submission return the first result instead of saving it twice. */
+  idempotencyKey?: string;
+  /** For a call that waits on another system. */
+  timeoutMs?: number;
+}
+/** Bad requests and refusals give the same answer again; only outages are worth a retry. */
+export const retryOutages = (count: number, error: Error) =>
+  count < 2 && !(error instanceof ApiError && error.status >= 400 && error.status < 500);
+
 /** Calls the platform API as the signed-in person. */
-export async function api<T>(
+export async function api<T>(path: string, options: CallOptions = {}): Promise<T> {
+  const response = await authorized(path, options);
+  return (response.status === 204 ? undefined : await response.json()) as T;
+}
+/** The same for a file. */
+export const apiFile = async (path: string) => (await authorized(path)).blob();
+
+async function authorized(
   path: string,
-  { method = "GET", body }: { method?: "GET" | "POST" | "PUT" | "PATCH"; body?: unknown } = {},
-): Promise<T> {
+  { method = "GET", body, idempotencyKey, timeoutMs }: CallOptions = {},
+): Promise<Response> {
   const started = generation;
   const checkSession = () => {
     if (started !== generation) throw new ApiError(401, ENDED);
@@ -154,8 +173,10 @@ export async function api<T>(
       headers: {
         Authorization: `Bearer ${token}`,
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
     });
   let token = access && access.until > Date.now() ? access.token : await renew();
   checkSession();
@@ -179,7 +200,7 @@ export async function api<T>(
   if (response.status === 403 && path !== "/me" && path !== "/access/scope")
     window.dispatchEvent(new Event("myyes-recheck"));
   if (!response.ok) throw await failure(response);
-  return (response.status === 204 ? undefined : await response.json()) as T;
+  return response;
 }
 
 export async function getProfile() {

@@ -10,6 +10,7 @@ import {
   CircleHelp,
   ClipboardCheck,
   ClipboardList,
+  SlidersHorizontal,
   Database,
   Files,
   Gauge,
@@ -91,6 +92,7 @@ export const adminGroups = [
       ["Clients", "/admin/clients", Building2, "clients"],
       ["Users", "/admin/users", Users, "users"],
       ["Order workspace", "/admin/orders", ClipboardList, "workspace"],
+      ["Client job settings", "/admin/job-settings", SlidersHorizontal, "clients"],
     ],
   },
   {

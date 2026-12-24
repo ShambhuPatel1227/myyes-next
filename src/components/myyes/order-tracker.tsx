@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
-import { Link, useNavigate } from "@/lib/navigation";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   Ban,
@@ -12,60 +12,39 @@ import {
   Hourglass,
   MessageCircleQuestion,
   Send,
-  UserRoundMinus,
-  UsersRound,
 } from "lucide-react";
 import { toast } from "sonner";
 import { NOW } from "@/api/mock";
-import { pendingChange } from "@/domain/headcount";
-import { sessionUser, can, dateLabel } from "@/domain/myyes";
-import { pipelineDetail } from "@/domain/portal-orders";
-import { onOrder, pendingReleases } from "@/domain/release";
-import { submitQuestion } from "@/domain/questions";
-import { dueText } from "@/domain/response-time";
 import {
-  PIPELINE,
-  currentStep,
-  daysOpen,
-  dropped,
-  findClientOrder,
-  needsReply,
-  replacing,
-  nextShift,
-  orderActivity,
-  pipelineStage,
-  trackerSteps,
-  type ClientOrder,
-  type ClientStatus,
-} from "@/domain/tracker";
-import { isWaiting, reachedYes } from "@/domain/approvals";
+  askAboutOrder,
+  nextShiftOptions,
+  orderOptions,
+  ordersKey,
+  questionsOptions,
+  replyToOrder,
+} from "@/api/orders";
+import { ApiError } from "@/api/platform";
+import { eventLabel, type OrderDetail } from "@/domain/client-orders";
+import { dateLabel } from "@/domain/myyes";
+import { currentStep, type ClientOrder, type ClientStatus } from "@/domain/tracker";
+import { Link } from "@/lib/navigation";
 import { Drawer } from "./admin-ui";
-import { useDemo } from "./context";
-import { HeadcountForm } from "./headcount";
-import { KeepFilled } from "./keep-filled";
-import { useRequisitions, useWorkspace } from "./use-data";
-import { useLocationView } from "./use-location";
+import { PipelineView } from "./open-orders";
 import { Badge, Button } from "./primitives";
+import {
+  initials,
+  Loaded,
+  OrderStatusBadge,
+  PreviewNotice,
+  stamp,
+  useOrderSites,
+  useOrderUser,
+} from "./use-orders";
 
 const weekday = (d: string) =>
   new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" }).format(
     new Date(`${d.slice(0, 10)}T12:00:00Z`),
   );
-const stamp = (iso: string) =>
-  iso.length <= 10
-    ? dateLabel(iso)
-    : new Intl.DateTimeFormat("en-US", {
-        timeZone: "America/Denver",
-        month: "short",
-        day: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-      }).format(new Date(iso));
-const initials = (name: string) =>
-  name
-    .split(" ")
-    .map((n) => n[0])
-    .join("");
 
 const STATUS: Record<ClientStatus, [typeof CircleDot, string]> = {
   Open: [CircleDot, "green"],
@@ -112,146 +91,66 @@ export function FilledBar({ o }: { o: Pick<ClientOrder, "filled" | "requested"> 
 
 /** `/portal/orders/$id`: where one order is, who is coming, and what can be done about it. */
 export function OrderTracker({ id }: { id: string }) {
-  const demo = useDemo();
-  const reqs = useRequisitions();
-  const view = useLocationView();
-  const sites = view.mode === "all" ? null : view.allowed.map((l) => l.name);
-  const found = findClientOrder(id, demo.tickets, reqs, demo.company, sites);
-  const back = (
-    <Link
-      className="back-link"
-      to="/portal/orders"
-      search={view.selected ? { location: view.selected } : {}}
-    >
-      <ArrowLeft size={15} />
-      Open Orders
-    </Link>
-  );
-  if (found.state !== "ok")
-    return (
-      <>
-        {back}
+  const { email, previewing } = useOrderUser();
+  const { keep } = useOrderSites();
+  const order = useQuery({ ...orderOptions(email, id), enabled: !previewing });
+  // The platform answers the same for an order that is missing and one at another client or site.
+  const missing = order.error instanceof ApiError && order.error.status === 404;
+  return (
+    <>
+      <Link className="back-link" to="/portal/orders" search={keep}>
+        <ArrowLeft size={15} />
+        Open Orders
+      </Link>
+      {previewing ? (
+        <PreviewNotice />
+      ) : missing ? (
         <section className="panel tracker-missing">
           <h1>{id} was not found</h1>
           <p>Check the number, or open it from your order list.</p>
         </section>
-      </>
-    );
-  return (
-    <>
-      {back}
-      <Tracker key={found.order.req?.id ?? found.order.key} o={found.order} />
+      ) : (
+        <Loaded query={order}>{(o) => <Tracker key={id} id={id} o={o} />}</Loaded>
+      )}
     </>
   );
 }
 
-function Tracker({ o }: { o: ClientOrder }) {
-  const demo = useDemo();
-  const { associates } = useWorkspace();
+function Tracker({ id, o }: { id: string; o: OrderDetail }) {
+  const { access } = useOrderUser();
   const [ask, setAsk] = useState(false);
-  const [resize, setResize] = useState(false);
-  const canWrite = can(demo.client, "write", { preview: demo.preview });
-  const canApprove = can(demo.client, "manage", { preview: demo.preview });
-  const pending = o.req ? pendingChange(demo.tickets, o.req.id) : undefined;
-  const waiting = [
-    ...(pending
-      ? [
-          {
-            id: pending.id,
-            text: `Headcount change from ${pending.headcount!.from} to ${pending.headcount!.to}`,
-          },
-        ]
-      : []),
-    ...(o.req ? pendingReleases(demo.tickets, o.req.id) : []).map((t) => ({
-      id: t.id,
-      text: `The release of ${(t.workers ?? []).map((w) => w.name).join(", ")}`,
-    })),
-  ];
-  const shift = nextShift(o, associates, NOW);
-  const activity = orderActivity(o, demo.tickets, NOW);
-  const contact = o.ticket?.request?.supervisor;
-  const full = Boolean(o.req) && o.open === 0;
-  const days = daysOpen(o, NOW);
-  const held = o.status === "On Hold";
-  const replaced = replacing(o);
-  const recruiting = replaced
-    ? `${o.open} position${o.open === 1 ? " is" : "s are"} being replaced through ${o.replacedBy}.`
-    : `${o.open} position${o.open === 1 ? "" : "s"} ${held ? "open. This order is on hold." : "still recruiting."}`;
   return (
     <article className="tracker" aria-label={`Order ${o.key}`}>
       <header className="tracker-head">
         <div>
           <h1>{o.title}</h1>
           <p>
-            {[o.site, o.shift].filter(Boolean).join(" · ")}
+            {[o.site?.name, o.request && `${o.request.shift} shift`].filter(Boolean).join(" · ")}
             <span className="tracker-number">{o.key}</span>
-            <JobStatusChip status={o.status} />
+            <OrderStatusBadge status={o.status} />
           </p>
         </div>
-        <div className="tracker-actions">
-          {needsReply(o) && o.ticket && (
-            <Link
-              className="action action-primary"
-              to="/portal/requests"
-              search={{ ticket: o.ticket.id, tab: "conversation" }}
-            >
-              Answer YES
-            </Link>
-          )}
-          {o.ticket && isWaiting(o.ticket) && canApprove && (
-            <Link
-              className="action action-primary"
-              to="/portal/requests"
-              search={{ ticket: o.ticket.id }}
-            >
-              Approve or decline
-            </Link>
-          )}
-          <Button
-            onClick={() => setAsk(true)}
-            disabled={Boolean(o.ticket && !reachedYes(o.ticket))}
-          >
-            <MessageCircleQuestion size={15} />
-            Ask about this order
-          </Button>
-          {o.req && canWrite && (
-            <Button onClick={() => setResize(true)} disabled={Boolean(pending)}>
-              <UsersRound size={15} />
-              Change headcount
+        {access.ask && (
+          <div className="tracker-actions">
+            <Button onClick={() => setAsk(true)}>
+              <MessageCircleQuestion size={15} />
+              Ask about this order
             </Button>
-          )}
-          {o.req && canWrite && onOrder(associates, o.req.id).length > 0 && (
-            <Link className="action" to="/portal/orders/$id/release" params={{ id: o.key }}>
-              <UserRoundMinus size={15} />
-              Release & replace
-            </Link>
-          )}
-        </div>
+          </div>
+        )}
       </header>
-      {waiting.map((w) => (
-        <p className="tracker-notice" key={w.id}>
-          <Hourglass size={15} aria-hidden="true" />
-          <span>{w.text} is with YES.</span>
-          <Link
-            className="text-link"
-            to="/portal/requests"
-            search={{ ticket: w.id, tab: "conversation" }}
-          >
-            View {w.id}
-          </Link>
-        </p>
-      ))}
+      {o.needsReply && <Reply id={id} o={o} canReply={access.reply} />}
       <section className="tracker-tiles" aria-label="Positions">
         <Tile label="Requested" value={o.requested} />
         <Tile label="Filled" value={o.filled} />
         <Tile label="Open" value={o.open} />
-        <Tile label={full ? "Days to fill" : "Days open"} value={days} />
+        <Tile label="Days open" value={o.daysOpen} />
         <div className="tracker-ring">
           <span
             className="ring"
             aria-hidden="true"
             style={{
-              ["--fill" as string]: `${o.requested ? (o.filled / o.requested) * 360 : 0}deg`,
+              ["--fill" as string]: `${o.requested ? Math.min(1, o.filled / o.requested) * 360 : 0}deg`,
             }}
           />
           <strong>
@@ -261,117 +160,51 @@ function Tracker({ o }: { o: ClientOrder }) {
       </section>
       <section className="panel tracker-steps-panel" aria-label="Progress">
         <ol className="tracker-steps">
-          {trackerSteps(o, NOW).map((s) => (
+          {o.stages.map((s) => (
             <li
-              key={s.label}
+              key={s.name}
               className={s.state}
               {...(s.state === "current" ? { "aria-current": "step" as const } : {})}
             >
               <i aria-hidden="true">{s.state === "done" && <Check size={14} />}</i>
               <div>
-                <strong>{s.label}</strong>
+                <strong>{s.name}</strong>
                 <span className="sr-only">
                   {s.state === "done" ? " (done)" : s.state === "current" ? " (now)" : " (to do)"}
                 </span>
-                {s.at && (
-                  <small>
-                    {s.label === "Starting" ? `${weekday(s.at)}, ${dateLabel(s.at)}` : stamp(s.at)}
-                  </small>
-                )}
+                {s.date && <small>{stamp(s.date)}</small>}
                 {s.note && <small>{s.note}</small>}
               </div>
             </li>
           ))}
         </ol>
-        <p className="tracker-line">
-          {o.req
-            ? `${o.ticket?.closed ? `Intake closed ${Date.parse(NOW) - Date.parse(o.ticket.closed) < 6 * 86400000 ? dueText(o.ticket.closed) : stamp(o.ticket.closed)}. ` : ""}${o.req.closed ? "This order has ended." : full ? "Every position is filled." : recruiting}`
-            : o.status === "Awaiting job order"
-              ? needsReply(o)
-                ? "YES needs an answer from you before the job order can be created."
-                : `YES is reviewing your request.${o.ticket?.due && !o.ticket.responded ? ` You will hear back by ${dueText(o.ticket.due)}.` : ""}`
-              : o.status === "Waiting for approval"
-                ? "This order is over your company's limit. It goes to YES once an HR Director approves it."
-                : o.ticket?.approval?.state === "declined"
-                  ? `${o.ticket.approval.by} declined this order, so it did not go to YES.`
-                  : `This request was ${o.status.toLowerCase()}.`}
-        </p>
       </section>
       <div className="tracker-columns">
         <div className="work-main">
-          {o.req && <Pipeline o={o} />}
+          {o.jobNumber !== null && (
+            <section className="panel tracker-card" aria-label="Candidate pipeline">
+              <h2>Candidate pipeline</h2>
+              <PipelineView orderKey={id} />
+            </section>
+          )}
+          {access.questions && <Questions id={id} />}
           <section className="panel tracker-card" aria-label="Activity">
             <h2>Activity</h2>
             <ol className="tracker-activity">
-              {activity.map((a, i) => (
+              {o.activity.map((a, i) => (
                 <li key={i}>
-                  <strong>{a.text}</strong>
-                  {a.detail && <p>{a.detail}</p>}
-                  <small>{stamp(a.at)}</small>
+                  <strong>{eventLabel(a.type)}</strong>
+                  {a.message && <p>{a.message}</p>}
+                  <small>{[stamp(a.at), a.by].filter(Boolean).join(" · ")}</small>
                 </li>
               ))}
             </ol>
+            {o.activity.length === 0 && <p className="muted">Nothing has happened yet.</p>}
           </section>
         </div>
-        {shift && (
+        {(o.status === "open" || o.status === "filled") && (
           <div className="tracker-side">
-            <section className="panel tracker-card next-shift" aria-label="Next shift">
-              <h2>Next shift</h2>
-              <p className="shift-date">
-                {weekday(shift.date)}, {dateLabel(shift.date)}
-              </p>
-              <dl className="shift-facts">
-                <Fact label="Shift">{o.shift || "Not set"}</Fact>
-                <Fact label="Site">{o.site}</Fact>
-                {contact && <Fact label="Check in with">{contact}</Fact>}
-              </dl>
-              <p className="shift-counts">
-                <strong>
-                  {shift.roster.length} scheduled for {weekday(shift.date)}
-                </strong>
-                {o.open > 0 && (
-                  <span>
-                    {o.open} open position{o.open === 1 ? "" : "s"}{" "}
-                    {replaced ? "being replaced" : held ? "on hold" : "still recruiting"}
-                  </span>
-                )}
-              </p>
-              {shift.roster.length ? (
-                <ul className="roster">
-                  {shift.roster.map((p) => (
-                    <li key={p.name}>
-                      <span className="avatar avatar-small" aria-hidden="true">
-                        {initials(p.name)}
-                      </span>
-                      <span>
-                        {p.name}
-                        <small>
-                          {p.badge === "First shift"
-                            ? "Starts this shift"
-                            : `Since ${dateLabel(p.since)}`}
-                        </small>
-                      </span>
-                      <Badge tone="green">On assignment</Badge>
-                    </li>
-                  ))}
-                  {shift.ended.map((name) => (
-                    <li key={name} className="is-ended">
-                      <span className="avatar avatar-small" aria-hidden="true">
-                        {initials(name)}
-                      </span>
-                      <span>{name}</span>
-                      <Badge>Ended</Badge>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="muted">
-                  No one is scheduled yet. Names appear here once they are placed.
-                </p>
-              )}
-              <p className="roster-note">Roster updates from YES scheduling.</p>
-            </section>
-            <KeepFilled req={o.req!} canWrite={canWrite} />
+            <NextShift id={id} open={o.open} />
           </div>
         )}
       </div>
@@ -381,18 +214,19 @@ function Tracker({ o }: { o: ClientOrder }) {
         title="Ask about this order"
         subtitle={`${o.key} · ${o.title}`}
       >
-        <AskForm o={o} onDone={() => setAsk(false)} />
+        <MessageForm
+          label="Your question"
+          button="Send question"
+          send={(message) => askAboutOrder(id, message)}
+          onSent={() => {
+            toast.success("Question sent to YES", {
+              description: "The answer will appear on this order.",
+            });
+            setAsk(false);
+          }}
+          onCancel={() => setAsk(false)}
+        />
       </Drawer>
-      {o.req && (
-        <Drawer
-          open={resize}
-          onClose={() => setResize(false)}
-          title="Change headcount"
-          subtitle={`${o.key} · ${o.title}`}
-        >
-          <HeadcountForm req={o.req} onDone={() => setResize(false)} />
-        </Drawer>
-      )}
     </article>
   );
 }
@@ -410,203 +244,191 @@ const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
   </div>
 );
 
-function Pipeline({ o }: { o: ClientOrder }) {
-  const req = o.req!;
-  const [stage, setStage] = useState("");
-  const out = dropped(req);
-  const picked = PIPELINE.find((p) => p.key === stage);
-  const people =
-    stage === "dropped" ? out.people : picked ? pipelineStage(req, picked.key).people : [];
-  const count = picked ? pipelineStage(req, picked.key).count : out.people.length;
-  const toggle = (key: string) => setStage((s) => (s === key ? "" : key));
-  const all = pipelineDetail(req);
-  return (
-    <section className="panel tracker-card" aria-label="Candidate pipeline">
-      <h2>Candidate pipeline</h2>
-      <div className="pipeline-flow" role="group" aria-label="Stages">
-        {PIPELINE.map((p) => (
-          <button
-            key={p.key}
-            type="button"
-            title={p.help}
-            aria-pressed={stage === p.key}
-            className={stage === p.key ? "active" : ""}
-            onClick={() => toggle(p.key)}
-          >
-            <strong>{pipelineStage(req, p.key).count}</strong>
-            <span>{p.label}</span>
-          </button>
-        ))}
-      </div>
-      {out.people.length > 0 && (
-        <button
-          type="button"
-          className={`pipeline-dropped ${stage === "dropped" ? "active" : ""}`}
-          aria-pressed={stage === "dropped"}
-          onClick={() => toggle("dropped")}
-        >
-          <strong>Declined / Dropped {out.people.length}</strong>
-          <span>{out.reasons.map(([why, n]) => `${why} ${n}`).join(" · ")}</span>
-        </button>
-      )}
-      {stage && (
-        <div className="pipeline-people" aria-live="polite">
-          <p className="muted">
-            {picked ? picked.help : "People who left the process, with the reason they gave."}
-          </p>
-          {people.map((c) => (
-            <div className="candidate-row" key={`${c.name}-${c.since}`}>
-              <span className="avatar">{initials(c.name)}</span>
-              <div>
-                <strong>{c.name}</strong>
-                <small>
-                  {dateLabel(c.since)}
-                  {stage === "dropped" && c.outcome ? ` · ${c.outcome}` : ""}
-                </small>
-              </div>
-              {stage !== "dropped" && <Badge>{c.status}</Badge>}
-            </div>
-          ))}
-          {people.length === 0 && (
-            <p className="muted">
-              {count > 0
-                ? "YES shares names once a recruiter nominates a candidate."
-                : "No one has reached this stage yet."}
-            </p>
-          )}
-        </div>
-      )}
-      {all.rows.length > 0 && (
-        <details className="pipeline-table">
-          <summary>All candidates and dates</summary>
-          <div className="table-scroll">
-            <table className="data-table compact" aria-label="Candidates">
-              <thead>
-                <tr>
-                  {[
-                    "Candidate",
-                    "Status",
-                    "Nominated",
-                    "Interview",
-                    "Placed",
-                    "Started",
-                    "BG check",
-                  ].map((h) => (
-                    <th key={h}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {all.rows.map((c) => (
-                  <tr key={`${c.name}-${c.status}`}>
-                    <td>{c.name}</td>
-                    <td>{c.status}</td>
-                    {[c.nominated, c.interview, c.placed, c.started].map((d, i) => (
-                      <td key={i}>{d ? dateLabel(d) : "—"}</td>
-                    ))}
-                    <td>{c.background ?? "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </details>
-      )}
-    </section>
-  );
-}
-
-/** A question with the order attached; it becomes a Q- request for the branch. */
-function AskForm({ o, onDone }: { o: ClientOrder; onDone: () => void }) {
-  const demo = useDemo();
-  const navigate = useNavigate();
-  const user = sessionUser(demo.client);
-  const [subject, setSubject] = useState(`Question about ${o.title}, ${o.key}`);
+/** A message to YES. Every order query is read again after it is sent. */
+function MessageForm({
+  label,
+  button,
+  send,
+  onSent,
+  onCancel,
+}: {
+  label: string;
+  button: string;
+  send: (message: string) => Promise<unknown>;
+  onSent: () => void;
+  onCancel?: () => void;
+}) {
+  const { email } = useOrderUser();
+  const cache = useQueryClient();
   const [message, setMessage] = useState("");
-  const [problem, setProblem] = useState("");
-  const key = useRef(
-    `q_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`.padEnd(16, "0"),
-  );
+  // Set at once, unlike isPending: a double click must not send the message twice.
+  const busy = useRef(false);
+  const sending = useMutation({
+    mutationFn: send,
+    onSuccess: () => {
+      setMessage("");
+      onSent();
+    },
+    // A refusal can mean the order changed, so read it again either way.
+    onSettled: () => {
+      busy.current = false;
+      return cache.invalidateQueries({ queryKey: ordersKey(email) });
+    },
+  });
   return (
     <form
       className="form-grid"
       onSubmit={(e) => {
         e.preventDefault();
-        if (demo.preview) return void toast.info("Preview only: this question was not sent.");
-        const r = submitQuestion(
-          {
-            subject,
-            category: "Orders",
-            message,
-            contextType: "order",
-            contextRef: o.req?.id ?? o.key,
-          },
-          {
-            tickets: demo.tickets,
-            company: demo.company,
-            author: user.name,
-            location: o.site,
-            key: key.current,
-            now: NOW,
-            date: dateLabel(NOW),
-            verify: { canInvoices: false, allLocations: false, invoices: null, lines: () => [] },
-          },
-        );
-        if (r.problem !== null) return setProblem(r.problem);
-        if (!r.existing) {
-          demo.setTickets([r.value, ...demo.tickets]);
-          demo.notify(
-            "staff",
-            demo.company,
-            `New question ${r.value.id}: ${r.value.subject}`,
-            r.value.id,
-          );
-          demo.log("client", "ticket.create", r.value.id, { kind: "Question", order: o.key });
-        }
-        const id = r.value.id;
-        toast.success(`${id} sent to YES`, {
-          description: `${o.key} is attached. The reply arrives in Requests & Questions.`,
-          action: {
-            label: "Open",
-            onClick: () => navigate({ to: "/portal/requests", search: { ticket: id } }),
-          },
-        });
-        onDone();
+        if (busy.current) return;
+        busy.current = true;
+        sending.mutate(message.trim());
       }}
     >
       <label>
-        Subject
-        <input
-          required
-          maxLength={120}
-          value={subject}
-          onChange={(e) => setSubject(e.target.value)}
-        />
-      </label>
-      <label>
-        Your question
+        {label}
         <textarea
           required
-          rows={5}
+          rows={4}
           maxLength={2000}
-          autoFocus
           value={message}
           onChange={(e) => setMessage(e.target.value)}
         />
       </label>
-      {problem && (
+      {sending.error && (
         <p className="form-error" role="alert">
-          {problem}
+          {sending.error.message}
         </p>
       )}
       <div className="form-actions">
-        <Button onClick={onDone}>Cancel</Button>
-        <Button primary type="submit" disabled={!message.trim() || !subject.trim()}>
+        {onCancel && <Button onClick={onCancel}>Cancel</Button>}
+        <Button primary type="submit" disabled={!message.trim() || sending.isPending}>
           <Send size={14} />
-          Send question
+          {sending.isPending ? "Sending…" : button}
         </Button>
       </div>
     </form>
+  );
+}
+
+function Reply({ id, o, canReply }: { id: string; o: OrderDetail; canReply: boolean }) {
+  const asked = o.activity.find((a) => a.type === "information_requested");
+  return (
+    <section className="panel tracker-card" aria-label="YES needs an answer">
+      <h2>YES needs an answer from you</h2>
+      {asked?.message && <p>{asked.message}</p>}
+      {canReply ? (
+        <MessageForm
+          label="Your answer"
+          button="Send answer"
+          send={(message) => replyToOrder(id, message)}
+          onSent={() => toast.success("Answer sent to YES")}
+        />
+      ) : (
+        <p className="muted">Someone who can edit orders at your company needs to answer.</p>
+      )}
+    </section>
+  );
+}
+
+function Questions({ id }: { id: string }) {
+  const { email } = useOrderUser();
+  const questions = useQuery(questionsOptions(email, id));
+  if (questions.data?.length === 0) return null;
+  return (
+    <section className="panel tracker-card" aria-label="Questions">
+      <h2>Questions</h2>
+      <Loaded query={questions}>
+        {(list) => (
+          <ol className="tracker-activity">
+            {list.map((q) => (
+              <li key={q.id}>
+                <strong>{q.message}</strong>
+                <small>
+                  {q.askedBy} · {stamp(q.askedAt)}
+                </small>
+                {q.replies.map((r, i) => (
+                  <p key={i}>
+                    {r.message}{" "}
+                    <small>
+                      {r.by}, YES · {stamp(r.at)}
+                    </small>
+                  </p>
+                ))}
+                {q.replies.length === 0 && <p className="muted">Waiting for an answer.</p>}
+              </li>
+            ))}
+          </ol>
+        )}
+      </Loaded>
+    </section>
+  );
+}
+
+function NextShift({ id, open }: { id: string; open: number }) {
+  const { email } = useOrderUser();
+  const shift = useQuery(nextShiftOptions(email, id));
+  return (
+    <section className="panel tracker-card next-shift" aria-label="Next shift">
+      <h2>Next shift</h2>
+      <Loaded query={shift}>
+        {(s) => (
+          <>
+            <p className="shift-date">
+              {weekday(s.date)}, {dateLabel(s.date)}
+            </p>
+            <dl className="shift-facts">
+              {s.shift && <Fact label="Shift">{s.shift}</Fact>}
+              {s.startTime && (
+                <Fact label="Time">{[s.startTime, s.endTime].filter(Boolean).join(" – ")}</Fact>
+              )}
+              {s.schedule && <Fact label="Schedule">{s.schedule}</Fact>}
+              {s.site && (
+                <Fact label="Site">{[s.site.name, s.site.address].filter(Boolean).join(", ")}</Fact>
+              )}
+              {s.siteContact && (
+                <Fact label="Check in with">
+                  {[s.siteContact.name, s.siteContact.phone].filter(Boolean).join(", ")}
+                </Fact>
+              )}
+            </dl>
+            <p className="shift-counts">
+              <strong>
+                {s.people.length} expected {weekday(s.date)}
+              </strong>
+              {open > 0 && (
+                <span>
+                  {open} open position{open === 1 ? "" : "s"} still recruiting
+                </span>
+              )}
+            </p>
+            {s.people.length > 0 ? (
+              <ul className="roster">
+                {s.people.map((p, i) => (
+                  <li key={i}>
+                    <span className="avatar avatar-small" aria-hidden="true">
+                      {initials(p.name)}
+                    </span>
+                    <span>
+                      {p.name}
+                      <small>
+                        {p.firstShift ? "Starts this shift" : `Since ${dateLabel(p.startDate)}`}
+                      </small>
+                    </span>
+                    <Badge tone="green">On assignment</Badge>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">
+                No one is expected yet. Names appear here once they are placed.
+              </p>
+            )}
+            <p className="roster-note">Based on active placements, not a confirmed schedule.</p>
+          </>
+        )}
+      </Loaded>
+    </section>
   );
 }
 

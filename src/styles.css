@@ -11816,3 +11816,23 @@ table[aria-label="Recent order submissions"] .table-actions .action {
     white-space: normal;
   }
 }
+
+/* Client job settings */
+.job-settings {
+  display: grid;
+  gap: 14px;
+}
+.job-settings .order-card {
+  background: var(--card);
+}
+.job-settings-pair {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 10px;
+}
+.job-settings-save {
+  position: sticky;
+  bottom: 0;
+  padding: 12px 0;
+  background: var(--background);
+}

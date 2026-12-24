@@ -17,7 +17,6 @@ import {
 import { toast } from "sonner";
 import { NOW, type Associate, type Ticket } from "@/api/mock";
 import { sessionUser, can, dateLabel } from "@/domain/myyes";
-import { emptyOrder } from "@/domain/order-intake";
 import { clientOrders } from "@/domain/portal-orders";
 import { QUESTION_HELD } from "@/domain/questions";
 import {
@@ -808,7 +807,7 @@ export function NewRequestPage() {
               </aside>
             </div>
           )}
-          {type === "order" && <OrderForm initial={emptyOrder} onCancel={back} guardKeys={GUARD} />}
+          {type === "order" && <OrderForm onCancel={back} guardKeys={GUARD} />}
           {type === "associate" && <AssociateRequestForm onCancel={back} />}
           {type === "workers" && <WorkerRequestForm onCancel={back} />}
         </>

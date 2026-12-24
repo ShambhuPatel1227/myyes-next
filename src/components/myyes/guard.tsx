@@ -23,6 +23,7 @@ const adminKeys: Record<string, string> = {
   system: "system",
   safety: "safety",
   orders: "workspace",
+  "job-settings": "clients",
   announcements: "announcements",
 };
 /** Shown while the browser takes over and the signed-in person is checked. */

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { OrdersPage } from "@/components/myyes/admin-orders";
+import { OrderWorkspace } from "@/components/myyes/staff-orders";
 import { pageMeta } from "@/lib/metadata";
 
 export const metadata: Metadata = pageMeta({
@@ -8,5 +8,5 @@ export const metadata: Metadata = pageMeta({
 });
 
 export default function Page() {
-  return <OrdersPage />;
+  return <OrderWorkspace />;
 }

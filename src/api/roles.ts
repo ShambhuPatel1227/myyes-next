@@ -1,10 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { Permission, Role, RoleScope } from "@/domain/roles";
-import { api, ApiError, getProfile } from "./platform";
-
-/** Bad requests and refusals give the same answer again; only outages are worth a retry. */
-const retry = (count: number, error: Error) =>
-  count < 2 && !(error instanceof ApiError && error.status >= 400 && error.status < 500);
+import { api, getProfile, retryOutages as retry } from "./platform";
 
 /** Keyed by person, so the next one to sign in never sees the last one's answers. */
 const key = (email: string, what: string) => ["platform", email, what] as const;
