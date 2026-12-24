@@ -1,7 +1,7 @@
 "use client";
 import { endSession } from "@/api/platform";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useFlipList } from "./motion";
 import { Link, useNavigate } from "@/lib/navigation";
 import {
@@ -44,7 +44,7 @@ import { dueState } from "@/domain/response-time";
 import { useDemo } from "./context";
 import { useRequisitions } from "./use-data";
 import { SavedViews, SlaDashboard } from "./extras";
-import { Button, Modal } from "./primitives";
+import { Badge, Button, Modal } from "./primitives";
 import { AdminHeading, Choose, Field, Kpis, useFilters, when } from "./admin-ui";
 import { OrderDetail } from "./admin-order-detail";
 import {
@@ -67,6 +67,11 @@ import {
   type DialogKind,
 } from "./orders-shared";
 
+/** A saved view replaces the whole address, so it has to name this list. */
+const samplePresets = presets.map((p) => ({
+  ...p,
+  search: { ...p.search, queue: "requests" },
+}));
 const views = [
   ["inbox", "Inbox", Inbox],
   ["board", "Board", Kanban],
@@ -213,7 +218,8 @@ export function OrdersSkeleton() {
   );
 }
 
-export function OrdersPage() {
+/** The sample requests. `switcher` changes to the lists that come from the platform. */
+export function OrdersPage({ switcher }: { switcher: ReactNode }) {
   useRequisitions();
   const demo = useDemo();
   const ops = useOrderOps();
@@ -434,7 +440,8 @@ export function OrdersPage() {
         purpose="Every client request in one place: new orders, headcount changes, removals, conversions, named workers and questions."
         about="Requests arrive when a client submits them in the portal: ORD for a new order, AR for a change to associates, WR for named workers and Q for a question. An order gets its JO number once it is entered in Avionté. Stages 1 to 4 are set by staff actions; Sourcing, Filling, Filled and Closed come from Avionté for orders, and other requests close when you mark them completed. A first response is due within 24 hours, not counting weekends. All times are Mountain Time."
       >
-        <SavedViews page="orders" presets={presets} />
+        {switcher}
+        <SavedViews page="orders" presets={samplePresets} />
         <div className="segmented" role="group" aria-label="Workspace view">
           {views
             .filter(
@@ -475,6 +482,7 @@ export function OrdersPage() {
           </Button>
         )}
       </AdminHeading>
+      <SampleNotice />
       {can(staff, "orders") && (
         <Kpis
           items={[
@@ -999,13 +1007,21 @@ export function OrdersPage() {
   );
 }
 
+const SampleNotice = () => (
+  <p className="read-only-line">
+    <Badge tone="amber">Sample data</Badge> These records are examples and are not saved. Real
+    client orders are under New orders.
+  </p>
+);
+
 export function OrderPage({ id }: { id: string }) {
   useRequisitions();
   return (
     <>
-      <Link className="back-link" to="/admin/orders">
-        <ArrowLeft size={14} /> Order workspace
+      <Link className="back-link" to="/admin/orders" search={{ queue: "requests" }}>
+        <ArrowLeft size={14} /> Other requests
       </Link>
+      <SampleNotice />
       <OrderDetail id={id} full />
     </>
   );

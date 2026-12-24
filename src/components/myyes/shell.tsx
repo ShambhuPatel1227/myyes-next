@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useOpenHref, usePath, useSearch } from "@/lib/navigation";
 import {
   MessagesSquare,
@@ -32,8 +33,10 @@ import { namesOtherSite } from "@/domain/access";
 import { NEAR_HOURS, nearLine, watchlist, within } from "@/domain/conversions";
 import { dueAlerts, hearsClient } from "@/domain/notifications";
 import { visibleKinds, visibleRequests } from "@/domain/requests";
+import { staffOrderFilters } from "@/domain/staff-orders";
 import { NOW } from "@/api/mock";
 import { endSession } from "@/api/platform";
+import { staffOrderListOptions } from "@/api/staff-orders";
 import { useTourStatus } from "@/lib/tour-status";
 import { isClosed } from "@/domain/admin";
 import { daysBetween, scopeClients } from "./admin-ui";
@@ -167,6 +170,13 @@ export function Shell({ children, admin = false }: { children: ReactNode; admin?
   const scopeNames = scope.map((c) => c.name);
   const { work } = useOrders();
   const seeWork = admin && can(user, "workspace");
+  // The workspace's first list, so its count and this one are one request and always agree.
+  const openOrders = useQuery({
+    ...staffOrderListOptions(user.email, staffOrderFilters({})),
+    enabled: seeWork,
+    refetchInterval: 60_000,
+  });
+  const openCount = (seeWork && openOrders.data?.total) || 0;
   const unclaimed = seeWork ? work.filter((o) => o.stage === "Received" && !o.assignee) : [];
   const openOrder = (id: string) => navigate({ to: "/admin/orders/$id", params: { id } });
   const notes: { text: string; time: string; go: () => void }[] = [];
@@ -425,12 +435,9 @@ export function Shell({ children, admin = false }: { children: ReactNode; admin?
                               {toAnswer}
                             </b>
                           )}
-                          {label === "Order workspace" && unclaimed.length > 0 && (
-                            <b
-                              className="nav-count"
-                              aria-label={`${unclaimed.length} unclaimed requests`}
-                            >
-                              {unclaimed.length}
+                          {label === "Order workspace" && openCount > 0 && (
+                            <b className="nav-count" aria-label={`${openCount} open orders`}>
+                              {openCount}
                             </b>
                           )}
                         </Link>

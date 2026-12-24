@@ -11849,3 +11849,110 @@ table[aria-label="Recent order submissions"] .table-actions .action {
     white-space: normal;
   }
 }
+
+/* Client job settings */
+.job-settings {
+  display: grid;
+  gap: 14px;
+}
+.job-settings .order-card {
+  background: var(--card);
+}
+.job-settings-pair {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 10px;
+}
+.job-settings-save {
+  position: sticky;
+  bottom: 0;
+  padding: 12px 0;
+  background: var(--background);
+}
+
+/* Order workspace: orders from the platform */
+.data-table tr.row-overdue {
+  background: color-mix(in oklch, var(--destructive) 5%, transparent);
+}
+.unowned-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: var(--fs-md);
+}
+.unowned-line .action {
+  margin-left: auto;
+}
+.linked-job {
+  border-color: var(--success);
+}
+.linked-job-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--success);
+}
+.linked-job .request-grid {
+  margin-top: 10px;
+}
+.draft-pay {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 14px;
+}
+.draft-bill {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  padding: 6px 10px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--r-sm);
+}
+.owner-cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.data-table:has(.owner-cell) :is(th, td) {
+  padding-inline: 14px;
+}
+.job-draft .draft-grid + .draft-rules {
+  margin-top: 14px;
+}
+.staff-questions {
+  display: grid;
+  gap: 14px;
+  max-width: 920px;
+}
+.staff-question:hover {
+  transform: none;
+  border-color: var(--border);
+}
+.staff-question > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.staff-question > header p {
+  color: var(--muted-foreground);
+  font-size: var(--fs-sm);
+}
+.question-order {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+}
+a.question-order {
+  color: var(--mark-ink);
+}
+.staff-question .composer textarea {
+  min-height: 76px;
+}

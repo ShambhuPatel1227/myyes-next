@@ -180,12 +180,36 @@ function renew(area: SessionArea) {
   return session.renewing;
 }
 
+interface CallOptions {
+  method?: "GET" | "POST" | "PUT" | "PATCH";
+  body?: unknown;
+  /** Makes a repeated submission return the first result instead of saving it twice. */
+  idempotencyKey?: string;
+  /** For a call that waits on another system. */
+  timeoutMs?: number;
+}
+/** Bad requests and refusals give the same answer again; only outages are worth a retry. */
+export const retryOutages = (count: number, error: Error) =>
+  count < 2 && !(error instanceof ApiError && error.status >= 400 && error.status < 500);
+
 /** Calls the platform API as the person signed in to `area`. */
 export async function api<T>(
   area: SessionArea,
   path: string,
-  { method = "GET", body }: { method?: "GET" | "POST" | "PUT" | "PATCH"; body?: unknown } = {},
+  options: CallOptions = {},
 ): Promise<T> {
+  const response = await authorized(area, path, options);
+  return (response.status === 204 ? undefined : await response.json()) as T;
+}
+/** The same for a file. */
+export const apiFile = async (area: SessionArea, path: string) =>
+  (await authorized(area, path)).blob();
+
+async function authorized(
+  area: SessionArea,
+  path: string,
+  { method = "GET", body, idempotencyKey, timeoutMs }: CallOptions = {},
+): Promise<Response> {
   const session = sessions[area];
   const started = session.generation;
   const checkSession = () => {
@@ -197,8 +221,10 @@ export async function api<T>(
       headers: {
         Authorization: `Bearer ${token}`,
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
     });
   let token =
     session.access && session.access.until > Date.now() ? session.access.token : await renew(area);
@@ -224,7 +250,7 @@ export async function api<T>(
   if (response.status === 403 && path !== "/me" && path !== "/access/scope")
     window.dispatchEvent(new Event("myyes-recheck"));
   if (!response.ok) throw await failure(response);
-  return (response.status === 204 ? undefined : await response.json()) as T;
+  return response;
 }
 
 export async function getProfile(area: SessionArea) {

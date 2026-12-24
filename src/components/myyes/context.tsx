@@ -35,8 +35,8 @@ export interface OrderTemplate {
   positions: number;
   shift: string;
   details: string;
-  /** Every order field, for templates saved from the full order form. */
-  fields?: import("@/domain/order-intake").OrderFields;
+  /** Every order field except the site and dates, for templates saved from the order form. */
+  fields?: Partial<import("@/domain/order-form").OrderFormFields>;
 }
 export interface DemoUi {
   density: "comfortable" | "compact";
