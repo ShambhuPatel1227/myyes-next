@@ -1,11 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Search } from "lucide-react";
+import {
+  keepPreviousData,
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { Search, UserRoundCheck } from "lucide-react";
 import { toast } from "sonner";
 import {
   answerQuestion,
+  claimFromList,
   staffClientsOptions,
   staffOrderListOptions,
   staffOrdersKey,
@@ -14,20 +21,22 @@ import {
 import { can } from "@/domain/myyes";
 import { dueState } from "@/domain/response-time";
 import {
+  PRIORITIES,
   REQUEST_STATUS,
   STAFF_PAGE_SIZE,
   staffOrderFilters,
   workspaceQueue,
   type RequestStatus,
   type StaffOrder,
+  type StaffQuestion,
 } from "@/domain/staff-orders";
 import { Link } from "@/lib/navigation";
 import { OrdersPage } from "./admin-orders";
 import { AdminHeading, Choose, useFilters, when } from "./admin-ui";
 import { useDemo } from "./context";
-import { Owner } from "./orders-shared";
+import { Owner, PriorityChip } from "./orders-shared";
 import { Button, Section } from "./primitives";
-import { Loaded, stamp } from "./use-orders";
+import { Loaded } from "./use-orders";
 
 export function RequestStatusPill({ status }: { status: RequestStatus }) {
   const [label, tone] = REQUEST_STATUS[status];
@@ -61,10 +70,26 @@ export function ResponseDue({
   );
 }
 
+export const sentence = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+
+const STATES = [
+  ["open", "Open"],
+  ["closed", "Closed"],
+  ["all", "All"],
+] as const;
+/** `who` in the address, and its label. */
+const OWNERS = [
+  ["", "My clients"],
+  ["me", "Assigned to me"],
+  ["unassigned", "Unassigned"],
+  ["overdue", "Overdue"],
+] as const;
+
+// The sample requests have no tab until they have an API. Links from the sample dashboard and
+// notifications (`?queue=requests`) still open them, marked as sample data.
 const QUEUES = [
   ["orders", "New orders"],
   ["questions", "Order questions"],
-  ["requests", "Other requests (sample)"],
 ] as const;
 
 /** `/admin/orders`: orders and their questions from the platform, and the other sample requests. */
@@ -137,9 +162,13 @@ function Pages({
 }
 
 function OrderList() {
-  const email = useDemo().staff?.email ?? "";
+  const { staff } = useDemo();
+  const email = staff?.email ?? "";
+  const cache = useQueryClient();
+  const [picked, setPicked] = useState<number[]>([]);
   const [f, set] = useFilters();
   const filters = staffOrderFilters(f);
+  const who = OWNERS.find(([id]) => id === f.who)?.[0] ?? "";
   const clients = useQuery(staffClientsOptions(email));
   const names = clients.data?.clients ?? [];
   const client = names.find((c) => c.name === f.client);
@@ -149,10 +178,70 @@ function OrderList() {
     enabled: !f.client || clients.isSuccess,
     placeholderData: keepPreviousData,
   });
-  const filter = (patch: Parameters<typeof set>[0]) => set({ page: undefined, ...patch });
+  const counts = useQueries({
+    queries: OWNERS.map(([who]) => ({
+      ...staffOrderListOptions(email, {
+        ...staffOrderFilters({ ...f, who }),
+        clientId: client?.id,
+        page: 1,
+      }),
+      enabled: !f.client || clients.isSuccess,
+      placeholderData: keepPreviousData,
+    })),
+  });
+  const filter = (patch: Parameters<typeof set>[0]) => {
+    setPicked([]);
+    set({ page: undefined, ...patch });
+  };
+  const mayClaim = can(staff, "orders-act");
+  const claimable = (o: StaffOrder) => mayClaim && o.status === "received" && !o.assignee;
+  const ready = (list.data?.items ?? []).filter(claimable).map((o) => o.id);
+  // An order that a colleague took, or that left the page, is no longer selected.
+  const selected = picked.filter((id) => ready.includes(id));
+  const claim = useMutation({
+    mutationFn: async (ids: number[]) => {
+      const failed: string[] = [];
+      for (const id of ids)
+        await claimFromList(id).catch((error: Error) => failed.push(error.message));
+      return { done: ids.length - failed.length, failed };
+    },
+    onSuccess: ({ done, failed }) => {
+      if (done) toast.success(`${done} order${done === 1 ? "" : "s"} assigned to you`);
+      if (failed.length) toast.error([...new Set(failed)].join(" "));
+      setPicked([]);
+    },
+    onSettled: () => cache.invalidateQueries({ queryKey: staffOrdersKey(email) }),
+  });
   return (
     <>
       {clients.error && <Loaded query={clients}>{() => null}</Loaded>}
+      <div className="chip-row quick-filters">
+        <div className="chip-set" role="group" aria-label="Open or closed">
+          {STATES.map(([id, label]) => (
+            <button
+              key={id}
+              className={`chip ${filters.view === id ? "active" : ""}`}
+              aria-pressed={filters.view === id}
+              onClick={() => filter({ quick: id === "open" ? undefined : id })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="chip-set" role="group" aria-label="Owner">
+          {OWNERS.map(([id, label], i) => (
+            <button
+              key={label}
+              className={`chip ${who === id ? "active" : ""}`}
+              aria-pressed={who === id}
+              onClick={() => filter({ who: id })}
+            >
+              {label}
+              <b>{counts[i]?.data?.total ?? "…"}</b>
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="orders-filters">
         <label className="search-field">
           <Search size={15} />
@@ -165,32 +254,29 @@ function OrderList() {
           />
         </label>
         <Choose
-          label="Show"
-          value={filters.view}
-          onChange={(v) => filter({ quick: v === "open" ? undefined : v })}
-          options={[
-            ["open", "Open"],
-            ["closed", "Closed"],
-            ["all", "All"],
-          ]}
-        />
-        <Choose
-          label="Owner"
-          value={filters.assignee === "nobody" ? "unassigned" : (filters.assignee ?? "")}
-          onChange={(v) => filter({ who: v })}
-          options={[
-            ["", "Anyone"],
-            ["me", "Me"],
-            ["unassigned", "Unassigned"],
-          ]}
-        />
-        <Choose
           label="Client"
           value={client?.name ?? ""}
           onChange={(v) => filter({ client: v })}
           options={[["", "All clients"], ...names.map((c) => c.name)]}
         />
+        <Choose
+          label="Priority"
+          value={filters.priority ?? ""}
+          onChange={(v) => filter({ priority: v })}
+          options={[["", "All"], ...PRIORITIES.map((p) => [p, sentence(p)] as [string, string])]}
+        />
       </div>
+      {selected.length > 0 && (
+        <div className="bulk-bar orders-bulk" role="region" aria-label="Selected orders">
+          <strong>{selected.length} selected</strong>
+          <Button primary disabled={claim.isPending} onClick={() => claim.mutate(selected)}>
+            <UserRoundCheck size={14} /> Assign to me
+          </Button>
+          <button className="text-link" onClick={() => setPicked([])}>
+            Clear selection
+          </button>
+        </div>
+      )}
       <Loaded query={list}>
         {({ items, total }) => (
           <Section title={`${total} order${total === 1 ? "" : "s"}`}>
@@ -198,18 +284,47 @@ function OrderList() {
               <table className="data-table" aria-label="Client orders">
                 <thead>
                   <tr>
+                    {mayClaim && (
+                      <th>
+                        <input
+                          type="checkbox"
+                          aria-label="Select every order you can claim"
+                          disabled={!ready.length}
+                          checked={ready.length > 0 && selected.length === ready.length}
+                          onChange={(e) => setPicked(e.target.checked ? ready : [])}
+                        />
+                      </th>
+                    )}
                     <th>Order</th>
                     <th>Client and site</th>
                     <th>Positions</th>
-                    <th>Start date</th>
                     <th>Owner</th>
+                    <th>Priority</th>
                     <th>First response</th>
                     <th>Status</th>
                   </tr>
                 </thead>
                 <tbody>
                   {items.map((o) => (
-                    <tr key={o.id}>
+                    <tr key={o.id} className={o.overdue ? "row-overdue" : ""}>
+                      {mayClaim && (
+                        <td>
+                          {claimable(o) && (
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${o.key}`}
+                              checked={selected.includes(o.id)}
+                              onChange={(e) =>
+                                setPicked(
+                                  e.target.checked
+                                    ? [...selected, o.id]
+                                    : selected.filter((id) => id !== o.id),
+                                )
+                              }
+                            />
+                          )}
+                        </td>
+                      )}
                       <td>
                         <Link
                           className="table-text-button"
@@ -230,10 +345,24 @@ function OrderList() {
                           <small>{o.site.name}</small>
                         </span>
                       </td>
-                      <td>{o.positions}</td>
-                      <td>{when(o.startDate, false)}</td>
                       <td>
-                        <Owner name={o.assignee?.name ?? ""} />
+                        <span className="cell-two">
+                          {o.positions}
+                          <small>From {when(o.startDate, false)}</small>
+                        </span>
+                      </td>
+                      <td>
+                        <span className="owner-cell">
+                          <Owner name={o.assignee?.name ?? ""} />
+                          {claimable(o) && (
+                            <Button disabled={claim.isPending} onClick={() => claim.mutate([o.id])}>
+                              Claim
+                            </Button>
+                          )}
+                        </span>
+                      </td>
+                      <td>
+                        <PriorityChip value={o.priority} />
                       </td>
                       <td>
                         <ResponseDue o={o} />
@@ -245,7 +374,7 @@ function OrderList() {
                   ))}
                   {items.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="table-empty">
+                      <td colSpan={mayClaim ? 8 : 7} className="table-empty">
                         No orders match these filters.
                       </td>
                     </tr>
@@ -266,65 +395,120 @@ function OrderList() {
   );
 }
 
+const ANSWERS = [
+  ["open", "Waiting for an answer"],
+  ["answered", "Answered"],
+] as const;
+
 function OrderQuestions() {
   const demo = useDemo();
   const email = demo.staff?.email ?? "";
   const [f, set] = useFilters();
   const status = f.status === "answered" ? "answered" : "open";
   const { page } = staffOrderFilters(f);
-  const list = useQuery(staffQuestionsOptions(email, status, page));
+  // New questions and their counts appear by themselves; a half-written answer stays in its card.
+  const refetchInterval = 60_000;
+  const list = useQuery({ ...staffQuestionsOptions(email, status, page), refetchInterval });
+  const counts = useQueries({
+    queries: ANSWERS.map(([id]) => ({ ...staffQuestionsOptions(email, id, 1), refetchInterval })),
+  });
   return (
     <>
-      <div className="orders-filters">
-        <Choose
-          label="Show"
-          value={status}
-          onChange={(v) => set({ status: v === "open" ? undefined : v, page: undefined })}
-          options={[
-            ["open", "Waiting for an answer"],
-            ["answered", "Answered"],
-          ]}
-        />
+      <div className="chip-row quick-filters">
+        <div className="chip-set" role="group" aria-label="Questions to show">
+          {ANSWERS.map(([id, label], i) => (
+            <button
+              key={id}
+              className={`chip ${status === id ? "active" : ""}`}
+              aria-pressed={status === id}
+              onClick={() => set({ status: id === "open" ? undefined : id, page: undefined })}
+            >
+              {label}
+              <b>{counts[i]?.data?.total ?? "…"}</b>
+            </button>
+          ))}
+        </div>
       </div>
       <Loaded query={list}>
         {({ items, total }) => (
-          <Section title={`${total} question${total === 1 ? "" : "s"}`}>
-            <ol className="tracker-activity">
-              {items.map((q) => (
-                <li key={q.id}>
-                  <strong>{q.message}</strong>
-                  <small>
-                    {[q.askedBy, q.client.name, q.order.key, q.order.title, stamp(q.askedAt)].join(
-                      " · ",
-                    )}
-                  </small>
-                  {q.replies.map((r, i) => (
-                    <p key={i}>
-                      {r.message}{" "}
-                      <small>
-                        {r.by} · {stamp(r.at)}
-                      </small>
-                    </p>
-                  ))}
-                  {can(demo.staff, "reply") && <Answer id={q.id} email={email} />}
-                </li>
-              ))}
-            </ol>
-            {items.length === 0 && <p className="muted">No questions here.</p>}
+          <div className="staff-questions">
+            {items.map((q) => (
+              <QuestionCard key={q.id} q={q} email={email} mayAnswer={can(demo.staff, "reply")} />
+            ))}
+            {items.length === 0 && (
+              <p className="order-card muted">
+                {status === "open"
+                  ? "No client is waiting for an answer."
+                  : "No answered questions yet."}
+              </p>
+            )}
             <Pages
               page={page}
               total={total}
               busy={list.isFetching}
               onPage={(next) => set({ page: next })}
             />
-          </Section>
+          </div>
         )}
       </Loaded>
     </>
   );
 }
 
-function Answer({ id, email }: { id: number; email: string }) {
+function QuestionCard({
+  q,
+  email,
+  mayAnswer,
+}: {
+  q: StaffQuestion;
+  email: string;
+  mayAnswer: boolean;
+}) {
+  return (
+    <article className="order-card staff-question" aria-label={`Question about ${q.order.title}`}>
+      <header>
+        <div>
+          {q.order.requestId ? (
+            <Link
+              className="question-order"
+              to="/admin/orders/$id"
+              params={{ id: `ORD-${q.order.requestId}` }}
+            >
+              {q.order.title}
+            </Link>
+          ) : (
+            <strong className="question-order">{q.order.title}</strong>
+          )}
+          <p>{[q.client.name, q.order.site].filter(Boolean).join(" · ")}</p>
+        </div>
+        <span className="id-chip">{q.order.key}</span>
+      </header>
+      <ol className="thread">
+        <li>
+          <div>
+            <strong>{q.askedBy}</strong>
+            <span>Question</span>
+            <time dateTime={q.askedAt}>{when(q.askedAt)}</time>
+          </div>
+          <p>{q.message}</p>
+        </li>
+        {q.replies.map((r, i) => (
+          <li key={i} className="from-yes">
+            <div>
+              <strong>{r.by}</strong>
+              <span>Answer</span>
+              <time dateTime={r.at}>{when(r.at)}</time>
+            </div>
+            <p>{r.message}</p>
+          </li>
+        ))}
+      </ol>
+      {mayAnswer && <Answer id={q.id} email={email} again={q.replies.length > 0} />}
+    </article>
+  );
+}
+
+function Answer({ id, email, again }: { id: number; email: string; again: boolean }) {
   const cache = useQueryClient();
   const [message, setMessage] = useState("");
   const sending = useMutation({
@@ -337,23 +521,22 @@ function Answer({ id, email }: { id: number; email: string }) {
   });
   return (
     <form
-      className="form-grid"
+      className="composer"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!sending.isPending) sending.mutate();
+        if (message.trim() && !sending.isPending) sending.mutate();
       }}
     >
-      <label>
-        Your answer
-        <textarea
-          rows={2}
-          maxLength={2000}
-          value={message}
-          onChange={(e) => setMessage(e.target.value)}
-        />
-      </label>
+      <textarea
+        aria-label="Your answer"
+        placeholder={again ? "Add another answer…" : "Write your answer to the client…"}
+        maxLength={2000}
+        value={message}
+        onChange={(e) => setMessage(e.target.value)}
+      />
       <Problem error={sending.error} />
-      <div className="form-actions">
+      <div className="composer-foot">
+        <small>The client sees this answer on the order.</small>
         <Button primary type="submit" disabled={!message.trim() || sending.isPending}>
           {sending.isPending ? "Sending…" : "Send answer"}
         </Button>

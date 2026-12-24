@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ChevronDown, LoaderCircle } from "lucide-react";
+import { ArrowLeft, ChevronDown, CircleCheck, LoaderCircle, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/platform";
 import {
@@ -15,20 +15,28 @@ import {
   recordJobNumber,
   replyToClient,
   requestInformation,
+  setOrderPriority,
   staffOrderKey,
   staffOrderOptions,
   staffOrdersKey,
 } from "@/api/staff-orders";
 import { eventLabel } from "@/domain/client-orders";
-import { NEXT_STEP, orderRequestId, type StaffOrderDetail } from "@/domain/staff-orders";
+import {
+  MESSAGES,
+  NEXT_STEP,
+  orderRequestId,
+  PRIORITIES,
+  splitEvents,
+  type StaffOrderDetail,
+} from "@/domain/staff-orders";
 import { Link } from "@/lib/navigation";
 import { OrderPage } from "./admin-orders";
 import { when } from "./admin-ui";
 import { useDemo } from "./context";
-import { Menu } from "./orders-shared";
+import { Menu, PriorityChip } from "./orders-shared";
 import { Badge, Button, Modal } from "./primitives";
 import { StaffJobDraft } from "./staff-job-draft";
-import { Problem, RequestStatusPill, ResponseDue } from "./staff-orders";
+import { Problem, RequestStatusPill, ResponseDue, sentence } from "./staff-orders";
 import { Loaded } from "./use-orders";
 
 /** `/admin/orders/$id`: an order from the platform, or another request from the sample data. */
@@ -67,7 +75,7 @@ function StaffOrderPage({ id }: { id: number }) {
 
 /** Runs one change. Only one can run at a time, because each needs the latest version. */
 export type Act = (run: () => Promise<StaffOrderDetail>, done: string, after?: () => void) => void;
-type DialogKind = "info" | "decline" | "cancel" | "number" | "not_created";
+type DialogKind = "decline" | "cancel" | "number" | "not_created";
 
 function Detail({ o, email }: { o: StaffOrderDetail; email: string }) {
   const cache = useQueryClient();
@@ -93,7 +101,6 @@ function Detail({ o, email }: { o: StaffOrderDetail; email: string }) {
   const item = (text: string, kind: DialogKind, action: string, danger = false) =>
     may(action) ? [{ text, run: open(kind), disabled: change.isPending, danger }] : [];
   const menu = [
-    ...item("Request information", "info", "request_information"),
     ...item(
       o.jobNumber === null ? "Record job number" : "Correct job number",
       "number",
@@ -111,15 +118,6 @@ function Detail({ o, email }: { o: StaffOrderDetail; email: string }) {
             <p>{[o.client.name, o.site?.name].filter(Boolean).join(" · ")}</p>
           </div>
           <div className="order-head-actions">
-            {may("claim") && (
-              <Button
-                primary
-                disabled={change.isPending}
-                onClick={() => act(() => claimOrder(o.id, o.version), "Order claimed")}
-              >
-                Claim
-              </Button>
-            )}
             {menu.length > 0 && (
               <Menu
                 label={
@@ -143,21 +141,57 @@ function Detail({ o, email }: { o: StaffOrderDetail; email: string }) {
               status: o.requestStatus,
             }}
           />
+          {!may("set_priority") && <PriorityChip value={o.priority} />}
           {change.isPending && (
             <LoaderCircle size={15} className="spin" role="status" aria-label="Saving" />
           )}
         </div>
-        <OwnerPicker o={o} email={email} busy={change.isPending} act={act} />
+        <div className="orders-filters">
+          <OwnerPicker o={o} email={email} busy={change.isPending} act={act} />
+          {may("set_priority") && (
+            <label className="filter-field">
+              <span>Priority</span>
+              <select
+                value={o.priority}
+                disabled={change.isPending}
+                onChange={(e) => {
+                  const next = PRIORITIES.find((p) => p === e.target.value);
+                  if (next)
+                    act(() => setOrderPriority(o.id, o.version, next), `Priority set to ${next}`);
+                }}
+              >
+                {PRIORITIES.map((p) => (
+                  <option key={p} value={p}>
+                    {sentence(p)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+        {may("claim") && (
+          <div className="unowned-line">
+            <TriangleAlert size={15} aria-hidden="true" />
+            No one owns this order yet.
+            <Button
+              primary
+              disabled={change.isPending}
+              onClick={() => act(() => claimOrder(o.id, o.version), "Order claimed")}
+            >
+              Claim
+            </Button>
+          </div>
+        )}
         {!dialog && <Problem error={change.error} />}
       </header>
       <div className="work-columns">
         <div className="work-main">
           <RequestCard o={o} />
-          <section className="order-card" aria-label="Conversation and history">
-            <h3>Conversation and history</h3>
-            {may("reply") && <Reply o={o} busy={change.isPending} act={act} />}
+          <Conversation o={o} busy={change.isPending} act={act} />
+          <section className="order-card" aria-label="History">
+            <h3>History</h3>
             <ol className="tracker-activity">
-              {o.events.map((e, i) => (
+              {splitEvents(o.events).history.map((e, i) => (
                 <li key={i}>
                   <strong>{eventLabel(e.type)}</strong>{" "}
                   {!e.isPublic && <Badge tone="amber">Staff only</Badge>}
@@ -180,15 +214,36 @@ function Detail({ o, email }: { o: StaffOrderDetail; email: string }) {
             )}
           </section>
           {o.jobNumber !== null && (
-            <section className="order-card" aria-label="Fulfillment">
-              <h3>Fulfillment</h3>
-              <p>
-                {o.filled} of {o.requested} positions filled, {o.open} open
+            <section className="order-card linked-job" aria-label="Avionté job order">
+              <p className="linked-job-head">
+                <CircleCheck size={18} aria-hidden="true" />
+                <strong>
+                  JO-{o.jobNumber} is linked to ORD-{o.id}
+                </strong>
               </p>
+              <p>The client now follows this order under its job number.</p>
+              <dl className="request-grid">
+                <div>
+                  <dt>Position</dt>
+                  <dd>{o.title}</dd>
+                </div>
+                <div>
+                  <dt>Openings</dt>
+                  <dd>
+                    {o.filled} of {o.requested} filled, {o.open} open
+                  </dd>
+                </div>
+              </dl>
             </section>
           )}
           {may("edit_draft") && (
-            <StaffJobDraft o={o} email={email} busy={change.isPending} act={act} />
+            <StaffJobDraft
+              o={o}
+              email={email}
+              busy={change.isPending}
+              act={act}
+              onManual={may("record_job_number") ? open("number") : undefined}
+            />
           )}
         </div>
       </div>
@@ -225,7 +280,7 @@ function OwnerPicker({
   const people = owners.data ?? [];
   const current = o.assignee;
   return (
-    <div className="orders-filters">
+    <>
       <label className="filter-field">
         <span>Owner</span>
         <select
@@ -249,7 +304,7 @@ function OwnerPicker({
         </select>
       </label>
       <Problem error={owners.error} />
-    </div>
+    </>
   );
 }
 
@@ -281,8 +336,11 @@ function RequestCard({ o }: { o: StaffOrderDetail }) {
     ["Requester", [o.requester.name, o.requester.email].filter(Boolean).join(" · ")],
   ];
   return (
-    <section className="order-card" aria-label="Request">
-      <h3>Request</h3>
+    <section className="order-card" aria-label="Client request">
+      <h3>Client request</h3>
+      <p className="muted">
+        From {o.requester.name || "the client"}. The client's own answers stay as they were sent.
+      </p>
       <dl className="request-grid">
         {rows.map(([label, value]) => (
           <div key={label}>
@@ -295,55 +353,118 @@ function RequestCard({ o }: { o: StaffOrderDetail }) {
   );
 }
 
-function Reply({ o, busy, act }: { o: StaffOrderDetail; busy: boolean; act: Act }) {
-  const [message, setMessage] = useState("");
-  const [internal, setInternal] = useState(false);
+type Mode = "reply" | "info" | "note";
+const MODES: Record<Mode, { label: string; hint: string; foot: string; send: string }> = {
+  reply: {
+    label: "Public reply",
+    hint: "Reply to the client…",
+    foot: "The client sees this reply.",
+    send: "Send reply",
+  },
+  info: {
+    label: "Request information",
+    hint: "What do you need from the client?",
+    foot: "The client sees this. The order waits for their answer.",
+    send: "Send request",
+  },
+  note: {
+    label: "Internal note",
+    hint: "Only visible to YES…",
+    foot: "Only YES staff see this.",
+    send: "Add note",
+  },
+};
+
+function Conversation({ o, busy, act }: { o: StaffOrderDetail; busy: boolean; act: Act }) {
+  const [mode, setMode] = useState<Mode>("reply");
+  const [text, setText] = useState("");
+  const may = (id: Mode) => o.actions.includes(id === "info" ? "request_information" : "reply");
+  // The order may leave the state that allows a question while this is open.
+  const shown = may(mode) ? mode : "reply";
+  const { messages } = splitEvents(o.events);
+  const send = () => {
+    const body = text.trim();
+    const done = () => setText("");
+    if (shown === "info")
+      act(() => requestInformation(o.id, o.version, body), "Sent to the client", done);
+    else
+      act(
+        () => replyToClient(o.id, o.version, body, shown === "note"),
+        shown === "note" ? "Internal note saved" : "Reply saved",
+        done,
+      );
+  };
   return (
-    <form
-      className="form-grid"
-      onSubmit={(e) => {
-        e.preventDefault();
-        act(
-          () => replyToClient(o.id, o.version, message.trim(), internal),
-          internal ? "Note saved" : "Reply saved",
-          () => setMessage(""),
-        );
-      }}
-    >
-      <label>
-        Who sees it
-        <select
-          value={internal ? "staff" : "client"}
-          onChange={(e) => setInternal(e.target.value === "staff")}
+    <section className="order-card" aria-label="Conversation">
+      <h3>Conversation</h3>
+      {messages.length ? (
+        <ol className="thread">
+          {messages.map((e, i) => {
+            const { from, label } = MESSAGES[e.type]!;
+            return (
+              <li
+                key={i}
+                className={from === "staff" ? "staff-note" : from === "yes" ? "from-yes" : ""}
+              >
+                <div>
+                  <strong>{e.by ?? (from === "client" ? o.client.name : "YES")}</strong>
+                  <span>{label}</span>
+                  {from === "staff" && <Badge tone="amber">Staff only</Badge>}
+                  <time dateTime={e.at}>{when(e.at)}</time>
+                </div>
+                <p>{e.message}</p>
+              </li>
+            );
+          })}
+        </ol>
+      ) : (
+        <p className="muted">No messages yet.</p>
+      )}
+      {may("reply") && (
+        <form
+          className="composer"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (text.trim()) send();
+          }}
         >
-          <option value="client">The client: a reply</option>
-          <option value="staff">Staff only: an internal note</option>
-        </select>
-      </label>
-      <label>
-        {internal ? "Internal note" : "Reply to the client"}
-        <textarea
-          rows={3}
-          maxLength={2000}
-          value={message}
-          onChange={(e) => setMessage(e.target.value)}
-        />
-      </label>
-      <div className="form-actions">
-        <Button primary type="submit" disabled={busy || !message.trim()}>
-          {internal ? "Save note" : "Send reply"}
-        </Button>
-      </div>
-    </form>
+          <div className="composer-top">
+            <div className="segmented" role="group" aria-label="Message type">
+              {(Object.keys(MODES) as Mode[]).map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={shown === id ? "active" : ""}
+                  aria-pressed={shown === id}
+                  disabled={!may(id)}
+                  onClick={() => setMode(id)}
+                >
+                  {MODES[id].label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <textarea
+            aria-label={MODES[shown].label}
+            className={shown === "note" ? "note-mode" : ""}
+            placeholder={MODES[shown].hint}
+            maxLength={2000}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+          <div className="composer-foot">
+            <small>{MODES[shown].foot}</small>
+            <Button primary type="submit" disabled={busy || !text.trim()}>
+              {MODES[shown].send}
+            </Button>
+          </div>
+        </form>
+      )}
+    </section>
   );
 }
 
 const DIALOGS: Record<DialogKind, { title: string; label: string; submit: string }> = {
-  info: {
-    title: "Request information",
-    label: "What do you need from the client?",
-    submit: "Send to client",
-  },
   decline: {
     title: "Decline this order",
     label: "Reason, which the client sees",
@@ -392,10 +513,7 @@ function ActionDialog({
   const ready = (!needsText || text !== "") && (kind !== "number" || job !== null);
   const send = () => {
     const { id, version } = o;
-    if (kind === "info")
-      act(() => requestInformation(id, version, text), "Sent to the client", onClose);
-    else if (kind === "decline")
-      act(() => declineOrder(id, version, text), "Order declined", onClose);
+    if (kind === "decline") act(() => declineOrder(id, version, text), "Order declined", onClose);
     else if (kind === "cancel")
       act(() => cancelOrder(id, version, text), "Request cancelled", onClose);
     else if (kind === "not_created")

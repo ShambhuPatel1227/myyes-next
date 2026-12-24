@@ -10,6 +10,7 @@ import {
   staffOrderQuery,
   staffQuestion,
   staffQuestionPage,
+  type Priority,
   type StaffOrderQuery,
 } from "@/domain/staff-orders";
 import { read } from "./orders";
@@ -67,8 +68,17 @@ const change = (id: number, rest: string, body: { version: number } & Record<str
   read(staffOrderDetail, api(path(id, rest), { method: "POST", body }));
 
 export const claimOrder = (id: number, version: number) => change(id, "/claim", { version });
+/** Claims from the list, which does not carry the version or what this person may do. */
+export async function claimFromList(id: number) {
+  const order = await read(staffOrderDetail, api(path(id)));
+  if (!order.actions.includes("claim"))
+    throw new ApiError(409, `ORD-${id} can no longer be claimed.`);
+  return claimOrder(id, order.version);
+}
 export const assignOrder = (id: number, version: number, userId: number) =>
   change(id, "/assign", { version, userId });
+export const setOrderPriority = (id: number, version: number, priority: Priority) =>
+  change(id, "/priority", { version, priority });
 export const replyToClient = (id: number, version: number, message: string, internal: boolean) =>
   change(id, "/replies", { version, message, internal });
 export const requestInformation = (id: number, version: number, message: string) =>

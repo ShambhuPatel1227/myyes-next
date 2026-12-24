@@ -9,6 +9,7 @@ import {
   draftChanges,
   draftControl,
   draftEntry,
+  draftParts,
   type DraftEntries,
   type DraftEntry,
   type DraftField,
@@ -30,6 +31,8 @@ interface Props {
   /** Another change on this order is running. */
   busy: boolean;
   act: Act;
+  /** Opens the form for a job that was entered in Avionté by hand. */
+  onManual: (() => void) | undefined;
 }
 
 /** The Avionté job order the platform prepared: staff complete it, save it, then approve it. */
@@ -44,7 +47,7 @@ export function StaffJobDraft(props: Props) {
 
 const usd = (n: number | null) => (n === null ? "—" : `$${n.toFixed(2)}`);
 
-function DraftForm({ o, email, busy, act, draft }: Props & { draft: JobDraft }) {
+function DraftForm({ o, email, busy, act, onManual, draft }: Props & { draft: JobDraft }) {
   const { staff } = useDemo();
   const cache = useQueryClient();
   const [entries, setEntries] = useState<DraftEntries>({});
@@ -67,6 +70,22 @@ function DraftForm({ o, email, busy, act, draft }: Props & { draft: JobDraft }) 
   // Avionté IDs that are kept in the client's settings, not in this form.
   const setup = draft.missing.filter((m) => !known.has(m.key));
   const left = draft.missing.length;
+  const parts = draftParts(draft.fields);
+  const row = (field: DraftField) => (
+    <Row
+      key={field.key}
+      field={field}
+      entry={entries[field.key] ?? draftEntry(field)}
+      problem={problems[field.key] ?? draft.missing.find((m) => m.key === field.key)?.message}
+      off={off}
+      onChange={(entry) => setEntries((all) => ({ ...all, [field.key]: entry }))}
+    />
+  );
+  const bills = {
+    minPay: draft.billRates.min,
+    targetPay: draft.billRates.target,
+    maxPay: draft.billRates.max,
+  };
   const blocked = !o.actions.includes("approve")
     ? "Your role can prepare this job order but not approve it."
     : o.requestStatus === "received"
@@ -79,7 +98,10 @@ function DraftForm({ o, email, busy, act, draft }: Props & { draft: JobDraft }) 
   return (
     <>
       <div className="draft-head">
-        <h3>Avionté job order</h3>
+        <div>
+          <h3>Avionté job order</h3>
+          <p className="muted">Draft. Nothing is sent until you approve.</p>
+        </div>
         <Badge tone={left ? "amber" : "green"}>
           {left ? `${left} value${left === 1 ? "" : "s"} needed` : "Complete"}
         </Badge>
@@ -102,34 +124,32 @@ function DraftForm({ o, email, busy, act, draft }: Props & { draft: JobDraft }) 
         {draft.requestedPay && ` The client asked for pay of ${draft.requestedPay}.`} Empty a field
         to return to its original value.
       </p>
-      <div className="draft-grid">
-        {draft.fields.map((field) => (
-          <Row
-            key={field.key}
-            field={field}
-            entry={entries[field.key] ?? draftEntry(field)}
-            problem={problems[field.key] ?? draft.missing.find((m) => m.key === field.key)?.message}
-            off={off}
-            onChange={(entry) => setEntries((all) => ({ ...all, [field.key]: entry }))}
-          />
-        ))}
-      </div>
-      <h4>
-        Rules <em className="draft-tag">Rule</em>
-      </h4>
+      <h4>From the client request</h4>
+      <div className="draft-grid">{parts.request.map(row)}</div>
+      <h4>Custom job details</h4>
+      <p className="muted draft-info">All five are sent to Avionté as active.</p>
+      <div className="draft-grid">{parts.details.map(row)}</div>
+      <h4>YES-only fields</h4>
+      <div className="draft-grid">{parts.yesOnly.map(row)}</div>
       <dl className="draft-rules">
         <Fixed label="Overtime">Paid and Billed OT</Fixed>
         <Fixed label="Overtime rule">US FED</Fixed>
         <Fixed label="End date">None</Fixed>
       </dl>
-      <h4>
-        Bill rates <em className="draft-tag">Calculated when saved</em>
-      </h4>
-      <dl className="draft-rules">
-        <Fixed label="Min bill rate">{usd(draft.billRates.min)}</Fixed>
-        <Fixed label="Target bill rate">{usd(draft.billRates.target)}</Fixed>
-        <Fixed label="Max bill rate">{usd(draft.billRates.max)}</Fixed>
-      </dl>
+      <h4>Pay and bill rates</h4>
+      <p className="muted draft-info">
+        Job ads need a min and max pay. Bill rate is pay plus markup, calculated when you save.
+      </p>
+      <div className="draft-pay">
+        {parts.pay.map((field) => (
+          <div key={field.key}>
+            {row(field)}
+            <p className="draft-bill">
+              Bill <strong>{usd(bills[field.key as keyof typeof bills])}</strong>
+            </p>
+          </div>
+        ))}
+      </div>
       <Problem error={save.error} />
       <div className="draft-actions">
         {blocked && <p className="muted">{blocked}</p>}
@@ -153,6 +173,11 @@ function DraftForm({ o, email, busy, act, draft }: Props & { draft: JobDraft }) 
         <Button disabled={off || !dirty || wrong} onClick={() => save.mutate()}>
           {save.isPending ? "Saving…" : "Save draft"}
         </Button>
+        {onManual && (
+          <button type="button" className="table-text-button" disabled={off} onClick={onManual}>
+            Record Avionté number manually
+          </button>
+        )}
       </div>
       {guard.dialog}
     </>

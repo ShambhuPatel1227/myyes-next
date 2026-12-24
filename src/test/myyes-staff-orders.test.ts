@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   draftChanges,
   draftEntry,
+  draftParts,
   orderRequestId,
+  splitEvents,
   staffOrderFilters,
   staffOrderQuery,
   workspaceQueue,
@@ -52,6 +54,31 @@ describe("the draft job order", () => {
   });
 });
 
+describe("the order page", () => {
+  it("reads messages from the oldest down and history from the newest", () => {
+    const at = (n: number, type: string) => ({ at: `2026-12-24T0${n}:00:00Z`, type });
+    const { messages, history } = splitEvents([
+      at(5, "staff_note"),
+      at(4, "client_replied"),
+      at(3, "information_requested"),
+      at(2, "claimed"),
+      at(1, "submitted"),
+    ]);
+    expect(messages.map((e) => e.type)).toEqual([
+      "information_requested",
+      "client_replied",
+      "staff_note",
+    ]);
+    expect(history.map((e) => e.type)).toEqual(["claimed", "submitted"]);
+  });
+  it("shows every draft field once, also one it does not know", () => {
+    const fields = ["office", "minPay", "title", "resume", "something"].map((k) => field(k, "x"));
+    const parts = draftParts(fields);
+    expect(parts.yesOnly.map((f) => f.key)).toEqual(["office", "something"]);
+    expect(Object.values(parts).flat()).toHaveLength(fields.length);
+  });
+});
+
 describe("addresses", () => {
   it("become the filters of the platform", () => {
     const filters = staffOrderFilters({ who: "unassigned", quick: "closed", q: " weld ", page: 2 });
@@ -64,6 +91,9 @@ describe("addresses", () => {
       search: undefined,
       page: 1,
     });
+    const late = staffOrderFilters({ who: "overdue", priority: "high" });
+    expect(staffOrderQuery(late)).toBe("?view=open&due=overdue&priority=high&page=1&pageSize=25");
+    expect(staffOrderFilters({ priority: "soon" }).priority).toBeUndefined();
   });
   it("open platform orders only for ORD numbers", () => {
     expect(orderRequestId("ord-12")).toBe(12);

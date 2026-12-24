@@ -23,6 +23,11 @@ export const REQUEST_STATUS = {
 export type RequestStatus = keyof typeof REQUEST_STATUS;
 const requestStatus = z.enum(Object.keys(REQUEST_STATUS) as [RequestStatus, ...RequestStatus[]]);
 
+/** Most urgent first. Only staff see it. */
+export const PRIORITIES = ["urgent", "high", "normal", "low"] as const;
+export type Priority = (typeof PRIORITIES)[number];
+const priority = z.enum(PRIORITIES);
+
 const staffOrder = z.object({
   id,
   key: text,
@@ -30,6 +35,7 @@ const staffOrder = z.object({
   title: text,
   positions: count,
   status: requestStatus,
+  priority,
   startDate: text,
   submittedAt: text,
   respondBy: text,
@@ -49,6 +55,7 @@ export const staffOrderDetail = orderDetail
     id,
     version: id,
     requestStatus,
+    priority,
     client: named,
     requester: z.object({ name: text, email: text }),
     assignee: named.nullable(),
@@ -77,10 +84,12 @@ export const staffQuestion = z.object({
   status: z.enum(["open", "answered"]),
   askedAt: text,
   askedBy: text,
-  order: z.object({ key: text, title: text, site: text.nullable() }),
+  /** `requestId` is null for a job that was never requested here, so it has no staff page. */
+  order: z.object({ key: text, requestId: id.nullable(), title: text, site: text.nullable() }),
   client: named,
   replies: z.array(z.object({ message: text, at: text, by: text })),
 });
+export type StaffQuestion = z.infer<typeof staffQuestion>;
 export const staffQuestionPage = z.object({ items: z.array(staffQuestion), ...page });
 
 export const scopeClientList = z.object({ clients: z.array(named) });
@@ -193,6 +202,8 @@ export const STAFF_PAGE_SIZE = 25;
 export interface StaffOrderQuery {
   view: "open" | "closed" | "all";
   assignee?: "me" | "nobody" | undefined;
+  due?: "overdue" | undefined;
+  priority?: Priority | undefined;
   clientId?: number | undefined;
   search?: string | undefined;
   page: number;
@@ -201,6 +212,7 @@ export interface StaffOrderQuery {
 export function staffOrderFilters(address: {
   quick?: string | undefined;
   who?: string | undefined;
+  priority?: string | undefined;
   q?: string | undefined;
   page?: number | undefined;
 }): Omit<StaffOrderQuery, "clientId"> {
@@ -208,6 +220,8 @@ export function staffOrderFilters(address: {
   return {
     view: quick === "closed" || quick === "all" ? quick : "open",
     assignee: who === "me" ? "me" : who === "unassigned" ? "nobody" : undefined,
+    due: who === "overdue" ? who : undefined,
+    priority: PRIORITIES.find((p) => p === address.priority),
     search: q?.trim().slice(0, 100) || undefined,
     page: asked && Number.isInteger(asked) && asked > 0 ? asked : 1,
   };
@@ -215,6 +229,8 @@ export function staffOrderFilters(address: {
 export function staffOrderQuery(query: StaffOrderQuery) {
   const params = new URLSearchParams({ view: query.view });
   if (query.assignee) params.set("assignee", query.assignee);
+  if (query.due) params.set("due", query.due);
+  if (query.priority) params.set("priority", query.priority);
   if (query.clientId) params.set("clientId", String(query.clientId));
   if (query.search) params.set("search", query.search);
   params.set("page", String(query.page));
@@ -241,6 +257,40 @@ export function workspaceQueue(
   const { queue, kind, stage, risk, view, order } = address;
   if (queue === "orders" || queue === "questions" || queue === "requests") return queue;
   return kind || stage || risk || view || order ? "requests" : "orders";
+}
+
+/** The events that are messages, with who wrote them; every other event is history. */
+export const MESSAGES: Record<string, { from: "yes" | "client" | "staff"; label: string }> = {
+  yes_replied: { from: "yes", label: "Reply to the client" },
+  information_requested: { from: "yes", label: "Requested information" },
+  client_replied: { from: "client", label: "Client reply" },
+  staff_note: { from: "staff", label: "Internal note" },
+};
+/** Messages read from the oldest down, like a chat; history shows the newest first. */
+export function splitEvents<T extends { at: string; type: string }>(events: T[]) {
+  const ordered = [...events].sort((a, b) => a.at.localeCompare(b.at));
+  return {
+    messages: ordered.filter((e) => e.type in MESSAGES),
+    history: ordered.filter((e) => !(e.type in MESSAGES)).reverse(),
+  };
+}
+
+/** The parts of the draft, in the order staff check them. A new field lands in the last part. */
+export const DRAFT_PARTS = {
+  request: ["title", "positions", "startDate", "description", "notes"],
+  details: ["backgroundCheck", "drugTest", "shiftDetail", "resume", "spanish"],
+  pay: ["minPay", "targetPay", "maxPay"],
+} as const;
+export function draftParts(fields: DraftField[]) {
+  const pick = (keys: readonly string[]) =>
+    keys.flatMap((key) => fields.filter((f) => f.key === key));
+  const placed: string[] = Object.values(DRAFT_PARTS).flat();
+  return {
+    request: pick(DRAFT_PARTS.request),
+    details: pick(DRAFT_PARTS.details),
+    pay: pick(DRAFT_PARTS.pay),
+    yesOnly: fields.filter((f) => !placed.includes(f.key)),
+  };
 }
 
 /** What staff do next, by status. */
