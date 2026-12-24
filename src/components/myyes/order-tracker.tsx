@@ -151,7 +151,9 @@ function Tracker({ o }: { o: ClientOrder }) {
   const [ask, setAsk] = useState(false);
   const [resize, setResize] = useState(false);
   const canWrite = can(demo.client, "write", { preview: demo.preview });
-  const canApprove = can(demo.client, "manage", { preview: demo.preview });
+  const seesRequests = can(demo.client, "requests");
+  const canAsk = demo.preview || demo.operational || can(demo.client, "reply");
+  const canApprove = can(demo.client, "approve-client-order", { preview: demo.preview });
   const pending = o.req ? pendingChange(demo.tickets, o.req.id) : undefined;
   const waiting = [
     ...(pending
@@ -189,7 +191,7 @@ function Tracker({ o }: { o: ClientOrder }) {
           </p>
         </div>
         <div className="tracker-actions">
-          {needsReply(o) && o.ticket && (
+          {seesRequests && needsReply(o) && o.ticket && (
             <Link
               className="action action-primary"
               to="/portal/requests"
@@ -198,7 +200,7 @@ function Tracker({ o }: { o: ClientOrder }) {
               Answer YES
             </Link>
           )}
-          {o.ticket && isWaiting(o.ticket) && canApprove && (
+          {seesRequests && o.ticket && isWaiting(o.ticket) && canApprove && (
             <Link
               className="action action-primary"
               to="/portal/requests"
@@ -207,13 +209,15 @@ function Tracker({ o }: { o: ClientOrder }) {
               Approve or decline
             </Link>
           )}
-          <Button
-            onClick={() => setAsk(true)}
-            disabled={Boolean(o.ticket && !reachedYes(o.ticket))}
-          >
-            <MessageCircleQuestion size={15} />
-            Ask about this order
-          </Button>
+          {canAsk && (
+            <Button
+              onClick={() => setAsk(true)}
+              disabled={Boolean(o.ticket && !reachedYes(o.ticket))}
+            >
+              <MessageCircleQuestion size={15} />
+              Ask about this order
+            </Button>
+          )}
           {o.req && canWrite && (
             <Button onClick={() => setResize(true)} disabled={Boolean(pending)}>
               <UsersRound size={15} />
@@ -232,13 +236,15 @@ function Tracker({ o }: { o: ClientOrder }) {
         <p className="tracker-notice" key={w.id}>
           <Hourglass size={15} aria-hidden="true" />
           <span>{w.text} is with YES.</span>
-          <Link
-            className="text-link"
-            to="/portal/requests"
-            search={{ ticket: w.id, tab: "conversation" }}
-          >
-            View {w.id}
-          </Link>
+          {seesRequests && (
+            <Link
+              className="text-link"
+              to="/portal/requests"
+              search={{ ticket: w.id, tab: "conversation" }}
+            >
+              View {w.id}
+            </Link>
+          )}
         </p>
       ))}
       <section className="tracker-tiles" aria-label="Positions">

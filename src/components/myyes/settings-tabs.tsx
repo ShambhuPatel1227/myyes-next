@@ -5,7 +5,7 @@ import { useNavigate, useSearch } from "@/lib/navigation";
 import { ChevronLeft, ChevronRight, Info, LogIn, MessageCircleQuestion, Users } from "lucide-react";
 import { toast } from "sonner";
 import { NOW } from "@/api/mock";
-import { dateLabel } from "@/domain/myyes";
+import { can, dateLabel } from "@/domain/myyes";
 import {
   ACTIVITY_ACTIONS,
   ACTIVITY_PAGE_SIZE,
@@ -104,6 +104,7 @@ export function CompanyProfile() {
 export function NotificationSettings() {
   const { demo, id } = useClient();
   const stored = demo.db.clientNotifications[id] ?? defaultNotificationPrefs();
+  const mayEdit = can(demo.client, "edit-settings", { preview: demo.preview });
   const [draft, setDraft] = useState<NotificationPref[]>(stored);
   const dirty = JSON.stringify(draft) !== JSON.stringify(stored);
   const set = (type: string, patch: Partial<NotificationPref>) =>
@@ -120,6 +121,7 @@ export function NotificationSettings() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          if (!mayEdit) return;
           const saved = savePrefs(stored, draft);
           demo.setDb((d) => ({
             ...d,
@@ -143,7 +145,7 @@ export function NotificationSettings() {
               <select
                 aria-label={`${t.name} frequency`}
                 value={pref.frequency}
-                disabled={!pref.enabled}
+                disabled={!mayEdit || !pref.enabled}
                 onChange={(e) => set(t.type, { frequency: e.target.value })}
               >
                 {frequencyOptions(t.type).map(([v, l]) => (
@@ -158,6 +160,7 @@ export function NotificationSettings() {
                   role="switch"
                   aria-label={`${t.name} on or off`}
                   checked={pref.enabled}
+                  disabled={!mayEdit}
                   onChange={(e) => set(t.type, { enabled: e.target.checked })}
                 />
                 <span aria-hidden="true" />
@@ -165,7 +168,7 @@ export function NotificationSettings() {
             </div>
           );
         })}
-        {dirty && (
+        {mayEdit && dirty && (
           <div className="form-actions save-bar">
             <Button type="button" onClick={() => setDraft(stored)}>
               Cancel

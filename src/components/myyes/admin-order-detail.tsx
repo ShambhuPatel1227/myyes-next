@@ -107,6 +107,8 @@ function Detail({ order: o, full }: { order: OrderView; full: boolean }) {
   }, [f.action]);
   if (!staff) return null;
   const act = canActOn(staff, o);
+  // The platform asks for this permission on every change to a job order.
+  const mayBuild = act && can(staff, "build-job-order");
   const conflict = version !== loaded;
   const off = !act || conflict;
   const why = act ? undefined : READ_ONLY;
@@ -147,7 +149,7 @@ function Detail({ order: o, full }: { order: OrderView; full: boolean }) {
       ) as Record<DraftKey, DraftTag>)
     : null;
   const approve = () => {
-    if (!act || !can(staff, "approve-order")) return;
+    if (!mayBuild || !can(staff, "approve-order")) return;
     if (!values) return;
     setBusy(true);
     // Stands in for the Avionté call. A change by someone else meanwhile still stops the write.
@@ -488,13 +490,15 @@ function Detail({ order: o, full }: { order: OrderView; full: boolean }) {
               values={values}
               tags={draftTags}
               dirty={draftDirty}
-              off={off}
+              off={off || !mayBuild}
               blocked={
-                !can(staff, "approve-order")
-                  ? "Approval is unavailable for your account."
-                  : o.stage === "Received"
-                    ? "Claim or assign this order before you approve it."
-                    : undefined
+                act && !mayBuild
+                  ? "Building job orders is unavailable for your account."
+                  : !can(staff, "approve-order")
+                    ? "Approval is unavailable for your account."
+                    : o.stage === "Received"
+                      ? "Claim or assign this order before you approve it."
+                      : undefined
               }
               busy={busy}
               onChange={(k, v) => setEdits((x) => ({ ...x, [k]: v }))}

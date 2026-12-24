@@ -30,6 +30,7 @@ import {
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { NOW, type Associate, type Order } from "@/api/mock";
 import { dateLabel, money, can, sessionUser } from "@/domain/myyes";
+import { requestCapability, sendableKinds } from "@/domain/requests";
 import { exportWorkbook } from "@/domain/exports";
 import { useDemo } from "./context";
 import { useLocationView } from "./use-location";
@@ -347,11 +348,15 @@ export function Headcount() {
                   Your role does not include this action. Ask your portal admin.
                 </p>
               )}
-              <h3>Requests</h3>
-              <Button disabled={demo.preview} onClick={() => setRequest(true)}>
-                <Plus size={15} />
-                New Request
-              </Button>
+              {(demo.preview || demo.operational || sendableKinds(user).length > 0) && (
+                <>
+                  <h3>Requests</h3>
+                  <Button disabled={demo.preview} onClick={() => setRequest(true)}>
+                    <Plus size={15} />
+                    New Request
+                  </Button>
+                </>
+              )}
             </>
           )}
         </SheetContent>
@@ -519,22 +524,24 @@ export function Invoices() {
               <button className="active">Invoice details</button>
             </div>
             <p>Line items and payment reconciliation are unavailable in this first demo view.</p>
-            <Link
-              to="/portal/questions"
-              search={{
-                context_type: "invoice",
-                context_ref: {
-                  invoice_number: invoice.id,
-                  invoice_date: invoice.date,
-                  amount: invoice.amount,
-                  balance: invoice.balance,
-                },
-              }}
-              className="action action-primary"
-            >
-              Ask a billing question
-              <ArrowRight size={15} />
-            </Link>
+            {can(demo.client, "questions") && (
+              <Link
+                to="/portal/questions"
+                search={{
+                  context_type: "invoice",
+                  context_ref: {
+                    invoice_number: invoice.id,
+                    invoice_date: invoice.date,
+                    amount: invoice.amount,
+                    balance: invoice.balance,
+                  },
+                }}
+                className="action action-primary"
+              >
+                Ask a billing question
+                <ArrowRight size={15} />
+              </Link>
+            )}
           </>
         )}
       </Modal>
@@ -548,7 +555,11 @@ export function LinkedRequest({ kind, title }: { kind: string; title: string }) 
   const demo = useDemo();
   return (
     <RequestModal
-      open={Boolean(search.new_request) && !demo.preview}
+      open={
+        Boolean(search.new_request) &&
+        !demo.preview &&
+        (demo.operational || can(demo.client, requestCapability(kind)))
+      }
       kind={kind}
       title={title}
       onClose={() =>
@@ -577,7 +588,11 @@ export function RequestModal({
   const demo = useDemo();
   const navigate = useNavigate();
   const canOrder = can(demo.client, "write", { preview: demo.preview });
-  const [type, setType] = useState(kind);
+  const kinds = ["Question", "Associate request", "Named workers"].filter(
+    (k) => demo.preview || demo.operational || can(demo.client, requestCapability(k)),
+  );
+  const [picked, setType] = useState(kind);
+  const type = kinds.includes(picked) ? picked : (kinds[0] ?? picked);
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
   return (
@@ -586,6 +601,7 @@ export function RequestModal({
         className="form-grid"
         onSubmit={(e) => {
           e.preventDefault();
+          if (!kinds.includes(type)) return;
           const id = `${type === "Associate request" ? "AR" : type === "Named workers" ? "WR" : "Q"}-${1062 + demo.tickets.length}`;
           demo.setTickets([
             {
@@ -633,10 +649,10 @@ export function RequestModal({
               setType(e.target.value);
             }}
           >
-            <option>Question</option>
+            {kinds.includes("Question") && <option>Question</option>}
             {canOrder && <option>New order</option>}
-            <option>Associate request</option>
-            <option>Named workers</option>
+            {kinds.includes("Associate request") && <option>Associate request</option>}
+            {kinds.includes("Named workers") && <option>Named workers</option>}
           </select>
         </label>
         <label>

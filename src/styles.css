@@ -11620,6 +11620,39 @@ table[aria-label="Recent order submissions"] .table-actions .action {
 .module-row {
   border-top: 1px solid var(--border);
 }
+.module-row.is-submodule .module-head,
+.module-row.is-submodule .module-body {
+  margin-left: 28px;
+}
+.access-matrix .is-submodule > th {
+  padding-left: 34px;
+}
+.client-pages {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.client-pages label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 8px 22px;
+  border-top: 1px solid var(--border);
+}
+.client-pages label.is-submodule {
+  padding-left: 50px;
+}
+.client-pages input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+}
+.client-pages strong {
+  font-size: var(--fs-md);
+  font-weight: 500;
+}
 .module-head {
   display: flex;
   align-items: center;

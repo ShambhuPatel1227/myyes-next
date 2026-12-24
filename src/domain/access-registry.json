@@ -1,0 +1,1218 @@
+{
+  "source": "myyes-weam-backend: npm run access:export",
+  "modules": [
+    {
+      "code": "client_dashboard",
+      "audience": "client",
+      "live": true,
+      "permissions": [
+        {
+          "code": "client_dashboard.view",
+          "uiKeys": [
+            "dashboard"
+          ],
+          "adminUiKeys": []
+        },
+        {
+          "code": "client_dashboard.export",
+          "uiKeys": [
+            "dashboard-export"
+          ],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "orders",
+      "audience": "client",
+      "live": true,
+      "permissions": [
+        {
+          "code": "orders.view",
+          "uiKeys": [
+            "orders"
+          ],
+          "adminUiKeys": []
+        },
+        {
+          "code": "orders.create",
+          "uiKeys": [
+            "new-order",
+            "write"
+          ],
+          "adminUiKeys": []
+        },
+        {
+          "code": "orders.edit",
+          "uiKeys": [
+            "release"
+          ],
+          "adminUiKeys": []
+        },
+        {
+          "code": "orders.approve",
+          "uiKeys": [
+            "approve-client-order"
+          ],
+          "adminUiKeys": []
+        },
+        {
+          "code": "orders.export",
+          "uiKeys": [
+            "orders-export"
+          ],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "headcount",
+      "audience": "client",
+      "live": true,
+      "permissions": [
+        {
+          "code": "headcount.view",
+          "uiKeys": [
+            "conversions",
+            "headcount",
+            "locations"
+          ],
+          "adminUiKeys": []
+        },
+        {
+          "code": "headcount.edit",
+          "uiKeys": [
+            "edit-headcount"
+          ],
+          "adminUiKeys": []
+        },
+        {
+          "code": "headcount.export",
+          "uiKeys": [
+            "headcount-export"
+          ],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "associate_requests",
+      "audience": "client",
+      "live": true,
+      "permissions": [
+        {
+          "code": "associate_requests.view",
+          "uiKeys": [
+            "requests"
+          ],
+          "adminUiKeys": []
+        },
+        {
+          "code": "associate_requests.create",
+          "uiKeys": [
+            "associate-request",
+            "new-request",
+            "requests"
+          ],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "worker_requests",
+      "audience": "client",
+      "live": true,
+      "permissions": [
+        {
+          "code": "worker_requests.view",
+          "uiKeys": [
+            "requests"
+          ],
+          "adminUiKeys": []
+        },
+        {
+          "code": "worker_requests.create",
+          "uiKeys": [
+            "new-request",
+            "worker-request",
+            "requests"
+          ],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "questions",
+      "audience": "client",
+      "live": true,
+      "permissions": [
+        {
+          "code": "questions.view",
+          "uiKeys": [
+            "questions",
+            "requests"
+          ],
+          "adminUiKeys": []
+        },
+        {
+          "code": "questions.create",
+          "uiKeys": [
+            "new-request",
+            "reply",
+            "requests"
+          ],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "terms",
+      "audience": "client",
+      "live": true,
+      "permissions": [
+        {
+          "code": "terms.view",
+          "uiKeys": [
+            "terms"
+          ],
+          "adminUiKeys": []
+        },
+        {
+          "code": "terms.edit",
+          "uiKeys": [],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "fill_activity",
+      "audience": "client",
+      "live": true,
+      "permissions": [
+        {
+          "code": "fill_activity.view",
+          "uiKeys": [
+            "ttf"
+          ],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "ratings",
+      "audience": "client",
+      "live": true,
+      "permissions": [
+        {
+          "code": "ratings.view",
+          "uiKeys": [
+            "ratings"
+          ],
+          "adminUiKeys": []
+        },
+        {
+          "code": "ratings.edit",
+          "uiKeys": [
+            "favorite",
+            "rate"
+          ],
+          "adminUiKeys": []
+        },
+        {
+          "code": "ratings.export",
+          "uiKeys": [],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "invoices",
+      "audience": "client",
+      "live": true,
+      "permissions": [
+        {
+          "code": "invoices.view",
+          "uiKeys": [
+            "invoices"
+          ],
+          "adminUiKeys": []
+        },
+        {
+          "code": "invoices.export",
+          "uiKeys": [
+            "invoices-export"
+          ],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "wages",
+      "audience": "client",
+      "live": true,
+      "permissions": [
+        {
+          "code": "wages.view",
+          "uiKeys": [
+            "wages"
+          ],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "client_reports",
+      "audience": "client",
+      "live": true,
+      "permissions": [
+        {
+          "code": "client_reports.view",
+          "uiKeys": [
+            "mbr"
+          ],
+          "adminUiKeys": []
+        },
+        {
+          "code": "client_reports.create",
+          "uiKeys": [
+            "create-report"
+          ],
+          "adminUiKeys": []
+        },
+        {
+          "code": "client_reports.export",
+          "uiKeys": [
+            "reports-export"
+          ],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "nps",
+      "audience": "client",
+      "live": true,
+      "permissions": [
+        {
+          "code": "nps.view",
+          "uiKeys": [
+            "nps"
+          ],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "client_safety",
+      "audience": "client",
+      "live": true,
+      "permissions": [
+        {
+          "code": "client_safety.view",
+          "uiKeys": [
+            "safety_claims",
+            "safety_resources"
+          ],
+          "adminUiKeys": []
+        },
+        {
+          "code": "client_safety.create",
+          "uiKeys": [
+            "safety_report"
+          ],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "resources",
+      "audience": "client",
+      "live": true,
+      "permissions": [
+        {
+          "code": "resources.view",
+          "uiKeys": [
+            "resources"
+          ],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "client_settings",
+      "audience": "client",
+      "live": true,
+      "permissions": [
+        {
+          "code": "client_settings.view",
+          "uiKeys": [
+            "settings"
+          ],
+          "adminUiKeys": []
+        },
+        {
+          "code": "client_settings.edit",
+          "uiKeys": [
+            "edit-settings"
+          ],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "client_users",
+      "audience": "client",
+      "live": true,
+      "permissions": [
+        {
+          "code": "client_users.view",
+          "uiKeys": [
+            "view-users"
+          ],
+          "adminUiKeys": []
+        },
+        {
+          "code": "client_users.create",
+          "uiKeys": [
+            "create-users"
+          ],
+          "adminUiKeys": []
+        },
+        {
+          "code": "client_users.edit",
+          "uiKeys": [
+            "manage",
+            "manage-users"
+          ],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "order_workspace",
+      "audience": "staff",
+      "live": true,
+      "permissions": [
+        {
+          "code": "order_workspace.view",
+          "uiKeys": [
+            "orders",
+            "tickets",
+            "workspace"
+          ],
+          "adminUiKeys": []
+        },
+        {
+          "code": "order_workspace.create",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "order_workspace.edit",
+          "uiKeys": [
+            "orders-act"
+          ],
+          "adminUiKeys": []
+        },
+        {
+          "code": "order_workspace.approve",
+          "uiKeys": [
+            "approve-order"
+          ],
+          "adminUiKeys": []
+        },
+        {
+          "code": "order_workspace.export",
+          "uiKeys": [
+            "orders-export"
+          ],
+          "adminUiKeys": []
+        },
+        {
+          "code": "order_workspace.admin",
+          "uiKeys": [],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "order_replies",
+      "audience": "staff",
+      "live": true,
+      "permissions": [
+        {
+          "code": "order_replies.create",
+          "uiKeys": [
+            "reply"
+          ],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "avionte_job_order",
+      "audience": "staff",
+      "live": true,
+      "permissions": [
+        {
+          "code": "avionte_job_order.create",
+          "uiKeys": [
+            "build-job-order"
+          ],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "client_setup",
+      "audience": "staff",
+      "live": true,
+      "permissions": [
+        {
+          "code": "client_setup.view",
+          "uiKeys": [
+            "clients"
+          ],
+          "adminUiKeys": []
+        },
+        {
+          "code": "client_setup.create",
+          "uiKeys": [
+            "create-client"
+          ],
+          "adminUiKeys": []
+        },
+        {
+          "code": "client_setup.edit",
+          "uiKeys": [
+            "manage-clients"
+          ],
+          "adminUiKeys": []
+        },
+        {
+          "code": "client_setup.export",
+          "uiKeys": [
+            "clients-export"
+          ],
+          "adminUiKeys": []
+        },
+        {
+          "code": "client_setup.admin",
+          "uiKeys": [],
+          "adminUiKeys": [
+            "announce",
+            "announcements",
+            "data-health",
+            "lifecycle",
+            "manage",
+            "safety",
+            "system"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "portal_preview",
+      "audience": "staff",
+      "live": true,
+      "permissions": [
+        {
+          "code": "portal_preview.view",
+          "uiKeys": [
+            "preview"
+          ],
+          "adminUiKeys": [
+            "operational-preview"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "reports",
+      "audience": "staff",
+      "live": true,
+      "permissions": [
+        {
+          "code": "reports.view",
+          "uiKeys": [
+            "adoption",
+            "dashboard",
+            "lightcast",
+            "nps"
+          ],
+          "adminUiKeys": [
+            "lightcast-manage"
+          ]
+        },
+        {
+          "code": "reports.export",
+          "uiKeys": [
+            "export"
+          ],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "users",
+      "audience": "staff",
+      "live": true,
+      "permissions": [
+        {
+          "code": "users.view",
+          "uiKeys": [
+            "access-review",
+            "assignments",
+            "certification",
+            "staff",
+            "users"
+          ],
+          "adminUiKeys": []
+        },
+        {
+          "code": "users.create",
+          "uiKeys": [
+            "create-staff",
+            "create-users"
+          ],
+          "adminUiKeys": []
+        },
+        {
+          "code": "users.edit",
+          "uiKeys": [
+            "manage-users"
+          ],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "roles",
+      "audience": "staff",
+      "live": true,
+      "permissions": [
+        {
+          "code": "roles.view",
+          "uiKeys": [],
+          "adminUiKeys": [
+            "roles"
+          ]
+        },
+        {
+          "code": "roles.create",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "roles.edit",
+          "uiKeys": [],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "audit_log",
+      "audience": "staff",
+      "live": true,
+      "permissions": [
+        {
+          "code": "audit_log.view",
+          "uiKeys": [
+            "activity"
+          ],
+          "adminUiKeys": [
+            "audit-export"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "sensitive",
+      "audience": "staff",
+      "live": true,
+      "permissions": [
+        {
+          "code": "sensitive.hr_records",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "sensitive.legal",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "sensitive.medical_leave",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "sensitive.payroll",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "sensitive.personal_data",
+          "uiKeys": [],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "intel_ar_aging",
+      "audience": "staff",
+      "live": false,
+      "permissions": [
+        {
+          "code": "ar_aging.view",
+          "uiKeys": [],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "intel_branch_detail",
+      "audience": "staff",
+      "live": false,
+      "permissions": [
+        {
+          "code": "branch_detail.view",
+          "uiKeys": [],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "intel_budget_model",
+      "audience": "staff",
+      "live": false,
+      "permissions": [
+        {
+          "code": "budget_model.scope.branch",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "budget_model.scope.department",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "budget_model.scope.master",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "budget_model.tab.actuals",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "budget_model.tab.branch_opex",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "budget_model.tab.branch_pnl",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "budget_model.tab.dept_opex",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "budget_model.tab.dept_summary",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "budget_model.tab.gm_targets",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "budget_model.tab.payroll",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "budget_model.tab.pnl",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "budget_model.tab.revenue",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "budget_model.tab.sales_plan",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "budget_model.tab.scenarios",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "budget_model.tab.settings",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "budget_model.view",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "budget_model.edit",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "budget_model.tab.export",
+          "uiKeys": [],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "intel_built_attendance",
+      "audience": "staff",
+      "live": false,
+      "permissions": [
+        {
+          "code": "built_attendance.view",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "built_attendance.actions",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "built_attendance.edit",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "built_attendance.waive",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "built_attendance.settings",
+          "uiKeys": [],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "intel_built_dashboard",
+      "audience": "staff",
+      "live": false,
+      "permissions": [
+        {
+          "code": "built_dashboard.view",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "built_dashboard.supervisors.manage",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "built_dashboard.workers.manage",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "built_dashboard.sync",
+          "uiKeys": [],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "intel_client_fill",
+      "audience": "staff",
+      "live": false,
+      "permissions": [
+        {
+          "code": "client_fill.view",
+          "uiKeys": [],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "intel_compliance",
+      "audience": "staff",
+      "live": false,
+      "permissions": [
+        {
+          "code": "compliance.scope.all_audits",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "compliance.scope.inspect_all_audits",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "compliance.view",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "compliance.view_all_records",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "compliance.view_failed",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "compliance.view_notifications",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "compliance.view_scorecard",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "compliance.view_unassigned",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "compliance.peer_audit",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "compliance.send_notifications",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "compliance.submit_corrections",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "compliance.assign_audits",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "compliance.exclude_records",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "compliance.modify_scores",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "compliance.approve_corrections",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "compliance.official_audit",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "compliance.export",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "compliance.audit_override",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "compliance.manage_locations",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "compliance.trigger_sync",
+          "uiKeys": [],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "intel_dashboard",
+      "audience": "staff",
+      "live": false,
+      "permissions": [
+        {
+          "code": "dashboard.view",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "dashboard.export",
+          "uiKeys": [],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "intel_english_literacy",
+      "audience": "staff",
+      "live": false,
+      "permissions": [
+        {
+          "code": "english_literacy.use",
+          "uiKeys": [],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "intel_finance",
+      "audience": "staff",
+      "live": false,
+      "permissions": [
+        {
+          "code": "finance.view",
+          "uiKeys": [],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "intel_forecast",
+      "audience": "staff",
+      "live": false,
+      "permissions": [
+        {
+          "code": "forecast.view",
+          "uiKeys": [],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "intel_forklift_assessment",
+      "audience": "staff",
+      "live": false,
+      "permissions": [
+        {
+          "code": "forklift_assessment.use",
+          "uiKeys": [],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "intel_hr",
+      "audience": "staff",
+      "live": false,
+      "permissions": [
+        {
+          "code": "hr.view",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "hr.manage",
+          "uiKeys": [],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "intel_open_orders",
+      "audience": "staff",
+      "live": false,
+      "permissions": [
+        {
+          "code": "open_orders.view",
+          "uiKeys": [],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "intel_operations",
+      "audience": "staff",
+      "live": false,
+      "permissions": [
+        {
+          "code": "app247.view",
+          "uiKeys": [],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "intel_payroll",
+      "audience": "staff",
+      "live": false,
+      "permissions": [
+        {
+          "code": "payroll.view",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "payroll.errors",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "payroll.manage",
+          "uiKeys": [],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "intel_priorities",
+      "audience": "staff",
+      "live": false,
+      "permissions": [
+        {
+          "code": "priorities.view",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "priorities.view_executive",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "priorities.view_operational_support",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "priorities.edit_own",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "priorities.manage_all",
+          "uiKeys": [],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "intel_recruiting",
+      "audience": "staff",
+      "live": false,
+      "permissions": [
+        {
+          "code": "recruiting.view",
+          "uiKeys": [],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "intel_rhythm",
+      "audience": "staff",
+      "live": false,
+      "permissions": [
+        {
+          "code": "rhythm.view",
+          "uiKeys": [],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "intel_safety",
+      "audience": "staff",
+      "live": false,
+      "permissions": [
+        {
+          "code": "safety.view",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "safety.claim_identity.link",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "safety.edit_expected_loss",
+          "uiKeys": [],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "intel_sales",
+      "audience": "staff",
+      "live": false,
+      "permissions": [
+        {
+          "code": "sales.view",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "sales.ingest_apollo",
+          "uiKeys": [],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "intel_software_tools",
+      "audience": "staff",
+      "live": false,
+      "permissions": [
+        {
+          "code": "software_tools.directory",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "software_tools.view",
+          "uiKeys": [],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "intel_tacm",
+      "audience": "staff",
+      "live": false,
+      "permissions": [
+        {
+          "code": "tacm.view",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "tacm.manage",
+          "uiKeys": [],
+          "adminUiKeys": []
+        }
+      ]
+    }
+  ]
+}

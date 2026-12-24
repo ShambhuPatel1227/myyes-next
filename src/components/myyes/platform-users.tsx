@@ -32,7 +32,7 @@ export function PlatformUsers({
   const demo = useDemo();
   const actor = (portal ? demo.client : demo.staff)!;
   const type = staff ? "staff" : "client";
-  const create = can(actor, "create-users");
+  const create = can(actor, staff ? "create-staff" : "create-users");
   const edit = can(actor, "manage-users");
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");

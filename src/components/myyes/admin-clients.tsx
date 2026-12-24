@@ -53,6 +53,8 @@ export function AdminClients() {
   if (!staff) return null;
   const { db } = demo;
   const manage = can(staff, "manage-clients");
+  const mayDeploy = can(staff, "create-client");
+  const mayExport = can(staff, "clients-export");
   const clients = scopeClients(db, staff);
   const detail = clients.find((c) => c.id === f.client);
   const mayPreview = (c: Client) => mayPreviewClient(staff, c.name);
@@ -77,7 +79,7 @@ export function AdminClients() {
         purpose="The client portals in your scope, and how each one is set up."
         about={about}
       >
-        {manage && (
+        {mayDeploy && (
           <Button primary onClick={() => setDeploy(true)}>
             <Plus size={16} />
             Deploy New Client
@@ -95,28 +97,30 @@ export function AdminClients() {
               onChange={(e) => set({ q: e.target.value })}
             />
           </label>
-          <Button
-            onClick={() => {
-              download(
-                "myyes-clients.csv",
-                toCsv([
-                  ["Client Name", "Avionté ID", "Region", "Users", "Lightcast", "Status"],
-                  ...rows.map((c) => [
-                    c.name,
-                    c.avionteId,
-                    c.region,
-                    db.users.filter((u) => u.client === c.id).length,
-                    db.files.some((x) => x.region === db.mapping[c.id]) ? "Has File" : "None",
-                    c.active ? "Active" : "Inactive",
+          {mayExport && (
+            <Button
+              onClick={() => {
+                download(
+                  "myyes-clients.csv",
+                  toCsv([
+                    ["Client Name", "Avionté ID", "Region", "Users", "Lightcast", "Status"],
+                    ...rows.map((c) => [
+                      c.name,
+                      c.avionteId,
+                      c.region,
+                      db.users.filter((u) => u.client === c.id).length,
+                      db.files.some((x) => x.region === db.mapping[c.id]) ? "Has File" : "None",
+                      c.active ? "Active" : "Inactive",
+                    ]),
                   ]),
-                ]),
-              );
-              demo.log("admin", "export", "Clients (CSV)", { rows: rows.length });
-            }}
-          >
-            <Download size={15} />
-            Export
-          </Button>
+                );
+                demo.log("admin", "export", "Clients (CSV)", { rows: rows.length });
+              }}
+            >
+              <Download size={15} />
+              Export
+            </Button>
+          )}
         </div>
         <DataTable
           label="Clients"

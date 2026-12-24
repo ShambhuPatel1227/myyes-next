@@ -186,7 +186,7 @@ export function JobDraftPanel({
         </div>
       </dl>
       <div className="draft-actions">
-        {(blocked || left > 0) && !off && (
+        {(blocked || (left > 0 && !off)) && (
           <p className="muted" id="draft-blocked">
             {blocked ?? "Fill in the values marked in amber to approve."}
           </p>
