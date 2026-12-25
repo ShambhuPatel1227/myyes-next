@@ -4,8 +4,8 @@ import type { Ticket } from "@/api/mock";
 import type { Requisition } from "@/api/orders-mock";
 
 /**
- * The Avionté job order staff approve for a new order: filled from the client's request and the
- * client's settings, with fixed rules and calculated bill rates. Pure functions; nothing here writes.
+ * The Avionté job order for a new order: filled from the client's request and the client's
+ * settings, with fixed rules and calculated bill rates. Pure functions; nothing here writes.
  */
 export const draftKeys = [
   "title",
@@ -173,7 +173,7 @@ export function draftFor(
 
 const all = [...requestFields, ...detailFields, ...settingFields];
 const num = (s: string) => (/^\d+(\.\d+)?$/.test(s.trim()) ? Number(s) : null);
-/** What still stops the approval, by field. */
+/** What still stops creating the job, by field. */
 export function draftProblems(d: JobDraft): Partial<Record<DraftKey, string>> {
   const out: Partial<Record<DraftKey, string>> = {};
   for (const f of all) {

@@ -40,7 +40,7 @@ export function ClientJobSettings() {
       <AdminHeading
         title="Client job settings"
         purpose="Save each client's Avionté IDs and defaults once, so every job order starts filled in."
-        about="Staff cannot approve a job order while a required Avionté ID is missing. The other values are defaults: staff can change them on each order. The IDs come from Avionté. Every change is kept in the audit log."
+        about="A client order is sent to Avionté as soon as every required ID is saved. The other values are defaults: staff can change them on each order. The IDs come from Avionté. Every change is kept in the audit log."
       />
       <Loaded query={clients}>
         {({ clients: list }) => {
@@ -174,13 +174,13 @@ function Form({ saved, email }: { saved: JobSettingsRecord; email: string }) {
         else save.mutate();
       }}
     >
-      <Card title="Ready for approval">
+      <Card title="Ready for Avionté">
         <p>
           <Badge tone={gaps.length ? "amber" : "green"}>
             {gaps.length ? `${gaps.length} missing` : "Complete"}
           </Badge>{" "}
           {gaps.length
-            ? `Orders that need one of these cannot be approved: ${gaps.join(", ")}.`
+            ? `Orders that need one of these cannot be created in Avionté yet: ${gaps.join(", ")}.`
             : "Every Avionté ID that only this page can set is saved."}
         </p>
         <p className="muted">

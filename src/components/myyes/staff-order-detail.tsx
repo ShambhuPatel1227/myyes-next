@@ -193,8 +193,10 @@ function Detail({ o, email }: { o: StaffOrderDetail; email: string }) {
             <ol className="tracker-activity">
               {splitEvents(o.events).history.map((e, i) => (
                 <li key={i}>
-                  <strong>{eventLabel(e.type)}</strong>{" "}
-                  {!e.isPublic && <Badge tone="amber">Staff only</Badge>}
+                  <div className="history-head">
+                    <strong>{eventLabel(e.type)}</strong>
+                    {!e.isPublic && <Badge tone="amber">Staff only</Badge>}
+                  </div>
                   {e.message && <p>{e.message}</p>}
                   <small>{[when(e.at), e.by].filter(Boolean).join(" · ")}</small>
                 </li>
@@ -517,7 +519,7 @@ function ActionDialog({
     else if (kind === "cancel")
       act(() => cancelOrder(id, version, text), "Request cancelled", onClose);
     else if (kind === "not_created")
-      act(() => confirmNotCreated(id, version, text), "You can approve it again", onClose);
+      act(() => confirmNotCreated(id, version, text), "You can create it again", onClose);
     else if (job !== null)
       act(
         () => recordJobNumber(id, version, job, correcting ? text : undefined),

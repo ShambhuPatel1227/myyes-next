@@ -355,9 +355,9 @@ export function nextStep(stage: Stage, request: RequestType = "New order") {
     }
   switch (stage) {
     case "Received":
-      return "Claim this order to start the review. The client is told YES is reviewing it.";
+      return "Claim this order if the Avionté job was not created yet. The client is told YES is reviewing it.";
     case "In review":
-      return "Check the pre-filled job order, add what is missing, then approve it. Avionté returns the job number.";
+      return "Fill any missing job-order values, then create it in Avionté. The job number links back to the order.";
     case "Needs client reply":
       return "Waiting on the client. Send a reminder if the start date is close.";
     case "Entered in Avionté":

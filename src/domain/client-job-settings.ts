@@ -211,7 +211,7 @@ export const sameForm = (a: JobSettingsForm, b: JobSettingsForm) =>
   JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * What stops staff from approving a job order for this client, because it can only be set here.
+ * What stops a job order from being created for this client, because it can only be set here.
  * The other settings are defaults: when they are empty, staff type them on each order.
  */
 export function settingsGaps({ settings: s, sites, avionteCompanyId }: JobSettingsRecord) {
