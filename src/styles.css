@@ -10487,6 +10487,21 @@ table[aria-label="Recent order submissions"] .table-actions .action {
   font-size: var(--fs-sm);
   color: var(--muted-foreground);
 }
+.order-detail .tracker-activity li {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.order-detail .tracker-activity .history-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.order-detail .tracker-activity small {
+  grid-row: auto;
+  grid-column: 1;
+  white-space: normal;
+}
 .shift-date {
   margin: 0 0 12px;
   font-size: 20px;

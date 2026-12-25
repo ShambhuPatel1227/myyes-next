@@ -175,8 +175,10 @@ export function OrderForm({
         <h2>Order {saved.key} sent to YES</h2>
         <p>
           {saved.requested} × {saved.title}
-          {saved.site && ` for ${saved.site.name}`}. Your YES branch will review it and reply on the
-          order.
+          {saved.site && ` for ${saved.site.name}`}.{" "}
+          {saved.jobNumber
+            ? `Job order JO-${saved.jobNumber} was created in Avionté.`
+            : "YES will finish the Avionté job order if any setup values are still missing."}
         </p>
         {saveTemplate && (
           <p className="muted">It was also saved as an order template for this session.</p>
@@ -509,8 +511,8 @@ export function OrderForm({
               Your YES branch gets the order right away.
             </li>
             <li>
-              <span className="intake-step">02</span>A recruiter reviews it and asks on the order if
-              anything is unclear.
+              <span className="intake-step">02</span>If every Avionté value is already saved, the job
+              order is created. YES finishes anything still missing.
             </li>
             <li>
               <span className="intake-step">03</span>

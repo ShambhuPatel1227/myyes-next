@@ -35,7 +35,7 @@ interface Props {
   onManual: (() => void) | undefined;
 }
 
-/** The Avionté job order the platform prepared: staff complete it, save it, then approve it. */
+/** The Avionté job order: created on submit when complete, otherwise staff fill gaps and retry. */
 export function StaffJobDraft(props: Props) {
   const draft = useQuery(jobDraftOptions(props.email, props.o.id));
   return (
@@ -87,20 +87,23 @@ function DraftForm({ o, email, busy, act, onManual, draft }: Props & { draft: Jo
     maxPay: draft.billRates.max,
   };
   const blocked = !o.actions.includes("approve")
-    ? "Your role can prepare this job order but not approve it."
+    ? "Your role can prepare this job order but not create it in Avionté."
     : o.requestStatus === "received"
-      ? "Claim or assign this order before you approve it."
+      ? "Claim or assign this order before you create the job."
       : dirty
-        ? "Save your changes before you approve."
+        ? "Save your changes before you create the job."
         : left > 0
-          ? "Fill in the values marked in amber to approve."
+          ? "Fill in the values marked in amber to create the job."
           : "";
   return (
     <>
       <div className="draft-head">
         <div>
           <h3>Avionté job order</h3>
-          <p className="muted">Draft. Nothing is sent until you approve.</p>
+          <p className="muted">
+            A complete order is sent to Avionté when the client submits. Use this form to fill gaps
+            or retry after a refusal.
+          </p>
         </div>
         <Badge tone={left ? "amber" : "green"}>
           {left ? `${left} value${left === 1 ? "" : "s"} needed` : "Complete"}
@@ -168,7 +171,7 @@ function DraftForm({ o, email, busy, act, onManual, draft }: Props & { draft: Jo
           }}
         >
           {creating && <LoaderCircle size={15} className="spin" aria-hidden="true" />}
-          {creating ? "Creating in Avionté…" : "Approve & create in Avionté"}
+          {creating ? "Creating in Avionté…" : "Create in Avionté"}
         </Button>
         <Button disabled={off || !dirty || wrong} onClick={() => save.mutate()}>
           {save.isPending ? "Saving…" : "Save draft"}

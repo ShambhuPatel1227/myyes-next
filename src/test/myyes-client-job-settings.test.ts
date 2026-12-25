@@ -89,7 +89,7 @@ describe("client job settings", () => {
     ]);
     expect(Object.keys(problems)).toEqual(["band.1", "band.2", "band.3"]);
   });
-  it("name what still stops an approval", () => {
+  it("name what still stops creating the job", () => {
     const gaps = settingsGaps(saved);
     expect(gaps).toContain("US FED overtime rule");
     expect(gaps).toContain("Main Floor: address ID");

@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
@@ -19,6 +19,7 @@ import {
   orderSummaryOptions,
   pipelineOptions,
   recentOrdersOptions,
+  TRACKER_REFRESH_MS,
 } from "@/api/orders";
 import { ORDER_TABLE, orderSort, PAGE_SIZE, type PlatformOrder } from "@/domain/client-orders";
 import { jobNo } from "@/domain/job-orders";
@@ -84,8 +85,13 @@ function Orders() {
     ...orderListOptions(email, { ...filter, page }),
     enabled: ready,
     placeholderData: keepPreviousData,
+    refetchInterval: TRACKER_REFRESH_MS,
   });
-  const summary = useQuery({ ...orderSummaryOptions(email, selected?.id), enabled: ready });
+  const summary = useQuery({
+    ...orderSummaryOptions(email, selected?.id),
+    enabled: ready,
+    refetchInterval: TRACKER_REFRESH_MS,
+  });
   const download = useMutation({
     mutationFn: () => exportOrders(filter),
     onSuccess: (file) => {
@@ -175,6 +181,32 @@ function Orders() {
               : "—"
           }
           trend="Filled ÷ requested positions"
+          icon={<ArrowRight size={17} />}
+        />
+      </div>
+      <div className="metrics-grid four">
+        <Metric
+          title="In pipeline"
+          value={number(total?.inPipeline)}
+          trend="Sourcing, nominated or in selection"
+          icon={<Users size={17} />}
+        />
+        <Metric
+          title="Avg days open"
+          value={total?.averageDaysOpen ?? "—"}
+          trend="Across the orders in this view"
+          icon={<BriefcaseBusiness size={17} />}
+        />
+        <Metric
+          title="Avg days to nominate"
+          value={total?.averageDaysToNominate ?? "—"}
+          trend="From the recruiting feed"
+          icon={<Check size={17} />}
+        />
+        <Metric
+          title="Expected next shift"
+          value={number(total?.scheduledNextShift)}
+          trend="Active placements, not a confirmed roster"
           icon={<ArrowRight size={17} />}
         />
       </div>
@@ -349,10 +381,28 @@ function OrderCard({
           {o.daysOpen} {o.daysOpen === 1 ? "day" : "days"} open
         </span>
       </div>
+      <div className="pipeline-mini" aria-label="Recruiting counts">
+        <div>
+          <span>{o.inPipeline}</span>
+          <small>In pipeline</small>
+        </div>
+        <div>
+          <span>{o.filled}</span>
+          <small>Filled</small>
+        </div>
+        <div>
+          <span className={o.open ? "highlight" : undefined}>{o.open}</span>
+          <small>Open</small>
+        </div>
+        <div>
+          <span>{o.scheduledNextShift}</span>
+          <small>Next shift</small>
+        </div>
+      </div>
       <span className="pipeline-group">Current stage</span>
       <p>
-        {/* The API names the stage being worked on, which would read as if it were done. */}
-        <strong>{o.status === "awaiting_job_order" ? "YES is reviewing it" : o.stage}</strong>
+        <strong>{o.stage}</strong>
+        {o.stageNote && ` · ${o.stageNote}`}
         {o.scheduledNextShift > 0 && ` · ${o.scheduledNextShift} expected next shift`}
       </p>
       <div className="order-card-footer">
@@ -378,38 +428,57 @@ function OrderCard({
 /** An order's candidates by stage; choosing a stage lists the people who reached it. */
 export function PipelineView({ orderKey }: { orderKey: string }) {
   const { email } = useOrderUser();
-  const pipeline = useQuery(pipelineOptions(email, orderKey));
+  const pipeline = useQuery({
+    ...pipelineOptions(email, orderKey),
+    refetchInterval: TRACKER_REFRESH_MS,
+  });
   const [picked, setPicked] = useState("");
+  const [group, setGroup] = useState<"current" | "stage">("stage");
   return (
     <Loaded query={pipeline}>
-      {({ stages, currentStatus, lastUpdated }) => {
+      {({ stages, currentStatus, people, lastUpdated }) => {
         const stage = stages.find((s) => s.key === picked);
+        const current = currentStatus.find((s) => s.key === picked);
+        const currentPeople = current
+          ? people.filter((person) => person.currentStatus === current.name)
+          : [];
         return (
           <>
             <span className="pipeline-group">
               Where each person is now ({currentStatus.reduce((sum, s) => sum + s.count, 0)})
             </span>
-            <p>
-              {currentStatus
-                .filter((s) => s.count > 0)
-                .map((s) => (
-                  <Fragment key={s.key}>
-                    <Badge>
-                      {s.name}: {s.count}
-                    </Badge>{" "}
-                  </Fragment>
-                ))}
-              {currentStatus.every((s) => s.count === 0) && "No candidates yet."}
-            </p>
+            <div className="pipeline-nodes" role="group" aria-label="Current status">
+              {currentStatus.map((s) => (
+                <button
+                  type="button"
+                  key={s.key}
+                  className={group === "current" && picked === s.key ? "active" : ""}
+                  aria-pressed={group === "current" && picked === s.key}
+                  onClick={() => {
+                    setGroup("current");
+                    setPicked(group === "current" && picked === s.key ? "" : s.key);
+                  }}
+                >
+                  <strong>{s.count}</strong>
+                  <small>{s.name}</small>
+                </button>
+              ))}
+            </div>
+            {currentStatus.every((s) => s.count === 0) && (
+              <p className="muted">No candidates yet. YES is recruiting for this job order.</p>
+            )}
             <span className="pipeline-group">Everyone who reached each stage</span>
             <div className="pipeline-nodes" role="group" aria-label="Stages">
               {stages.map((s) => (
                 <button
                   type="button"
                   key={s.key}
-                  className={picked === s.key ? "active" : ""}
-                  aria-pressed={picked === s.key}
-                  onClick={() => setPicked(picked === s.key ? "" : s.key)}
+                  className={group === "stage" && picked === s.key ? "active" : ""}
+                  aria-pressed={group === "stage" && picked === s.key}
+                  onClick={() => {
+                    setGroup("stage");
+                    setPicked(group === "stage" && picked === s.key ? "" : s.key);
+                  }}
                 >
                   <strong>{s.count}</strong>
                   <small>{s.name}</small>
@@ -417,7 +486,25 @@ export function PipelineView({ orderKey }: { orderKey: string }) {
               ))}
             </div>
             <div aria-live="polite">
-              {stage ? (
+              {group === "current" && current ? (
+                <>
+                  <h3>{current.name}</h3>
+                  {currentPeople.map((c, i) => (
+                    <div className="candidate-row" key={i}>
+                      <span className="avatar" aria-hidden="true">
+                        {initials(c.name)}
+                      </span>
+                      <div>
+                        <strong>{c.name}</strong>
+                      </div>
+                      <Badge>{c.currentStatus}</Badge>
+                    </div>
+                  ))}
+                  {currentPeople.length === 0 && (
+                    <p className="muted">No one is in this status right now.</p>
+                  )}
+                </>
+              ) : stage ? (
                 <>
                   <h3>{stage.name}</h3>
                   {stage.candidates.map((c, i) => (
@@ -437,7 +524,7 @@ export function PipelineView({ orderKey }: { orderKey: string }) {
                   )}
                 </>
               ) : (
-                <p className="muted">Choose a stage to see its candidates.</p>
+                <p className="muted">Choose a status or stage to see its candidates.</p>
               )}
             </div>
             <Updated at={lastUpdated} />

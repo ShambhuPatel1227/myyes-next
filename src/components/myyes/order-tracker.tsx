@@ -22,6 +22,7 @@ import {
   ordersKey,
   questionsOptions,
   replyToOrder,
+  TRACKER_REFRESH_MS,
 } from "@/api/orders";
 import { ApiError } from "@/api/platform";
 import { eventLabel, type OrderDetail } from "@/domain/client-orders";
@@ -37,6 +38,7 @@ import {
   OrderStatusBadge,
   PreviewNotice,
   stamp,
+  Updated,
   useOrderSites,
   useOrderUser,
 } from "./use-orders";
@@ -93,7 +95,11 @@ export function FilledBar({ o }: { o: Pick<ClientOrder, "filled" | "requested"> 
 export function OrderTracker({ id }: { id: string }) {
   const { email, previewing } = useOrderUser();
   const { keep } = useOrderSites();
-  const order = useQuery({ ...orderOptions(email, id), enabled: !previewing });
+  const order = useQuery({
+    ...orderOptions(email, id),
+    enabled: !previewing,
+    refetchInterval: TRACKER_REFRESH_MS,
+  });
   // The platform answers the same for an order that is missing and one at another client or site.
   const missing = order.error instanceof ApiError && order.error.status === 404;
   return (
@@ -181,12 +187,17 @@ function Tracker({ id, o }: { id: string; o: OrderDetail }) {
       </section>
       <div className="tracker-columns">
         <div className="work-main">
-          {o.jobNumber !== null && (
-            <section className="panel tracker-card" aria-label="Candidate pipeline">
-              <h2>Candidate pipeline</h2>
+          <section className="panel tracker-card" aria-label="Candidate pipeline">
+            <h2>Candidate pipeline</h2>
+            {o.jobNumber !== null ? (
               <PipelineView orderKey={id} />
-            </section>
-          )}
+            ) : (
+              <p className="muted">
+                {o.stageNote ??
+                  "The candidate pipeline starts after the Avionté job order is created."}
+              </p>
+            )}
+          </section>
           {access.questions && <Questions id={id} />}
           <section className="panel tracker-card" aria-label="Activity">
             <h2>Activity</h2>
@@ -200,6 +211,7 @@ function Tracker({ id, o }: { id: string; o: OrderDetail }) {
               ))}
             </ol>
             {o.activity.length === 0 && <p className="muted">Nothing has happened yet.</p>}
+            <Updated at={o.lastUpdated} />
           </section>
         </div>
         {(o.status === "open" || o.status === "filled") && (

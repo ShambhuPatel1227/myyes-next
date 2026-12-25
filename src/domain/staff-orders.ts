@@ -295,8 +295,10 @@ export function draftParts(fields: DraftField[]) {
 
 /** What staff do next, by status. */
 export const NEXT_STEP: Record<RequestStatus, string> = {
-  received: "Claim or assign this order to start the review.",
-  in_review: "Complete the job order, then approve it. Ask the client if something is missing.",
+  received:
+    "Claim or assign this order. If Avionté IDs were missing, fill them and create the job.",
+  in_review:
+    "The job was not created yet. Fill any missing values, then create it in Avionté. Ask the client if something is missing.",
   waiting_on_client: "YES asked the client for information. You can continue once they answer.",
   client_replied: "The client answered. Read the reply, then complete the job order.",
   creating: "Avionté is creating the job order. This page updates by itself.",

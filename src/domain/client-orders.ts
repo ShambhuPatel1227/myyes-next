@@ -32,10 +32,13 @@ const order = z.object({
   open: count,
   fillRate: z.number(),
   scheduledNextShift: count,
+  inPipeline: count,
+  daysToNominate: count.nullable(),
   nextShiftOn: text,
   startDate: when,
   openedOn: text,
   daysOpen: count,
+  stageNote: text.nullable(),
 });
 export type PlatformOrder = z.infer<typeof order>;
 
@@ -52,6 +55,10 @@ export const orderSummary = z.object({
   requested: count,
   filled: count,
   open: count,
+  scheduledNextShift: count,
+  inPipeline: count,
+  averageDaysToNominate: z.number().nullable(),
+  averageDaysOpen: z.number().nullable(),
   lastUpdated: when,
 });
 
@@ -106,6 +113,7 @@ export const orderPipeline = z.object({
     }),
   ),
   currentStatus: z.array(z.object({ key: text, name: text, count })),
+  people: z.array(z.object({ name: text, currentStatus: text })),
   lastUpdated: when,
 });
 

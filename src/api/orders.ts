@@ -59,6 +59,8 @@ export const pipelineOptions = (email: string, key: string) =>
   options(email, ["one", key, "pipeline"], orderPipeline, path(key, "/pipeline"));
 export const nextShiftOptions = (email: string, key: string) =>
   options(email, ["one", key, "next-shift"], orderNextShift, path(key, "/next-shift"));
+/** Recruiting data is copied from Snowflake on a timer, so an open tracker reads it again. */
+export const TRACKER_REFRESH_MS = 30_000;
 export const questionsOptions = (email: string, key: string) =>
   options(email, ["one", key, "questions"], orderQuestions, path(key, "/questions"));
 
