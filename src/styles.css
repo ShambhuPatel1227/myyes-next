@@ -348,6 +348,10 @@ select {
   color: var(--foreground);
   background: var(--card);
 }
+select option {
+  background: var(--card);
+  color: var(--foreground);
+}
 input::placeholder,
 textarea::placeholder {
   color: var(--muted-foreground);
@@ -9873,8 +9877,74 @@ table[aria-label="Recent order submissions"] .table-actions .action {
   background: var(--warning-soft);
   color: var(--warning);
 }
-.orders-filters select {
-  max-width: 190px;
+.orders-filters select,
+.orders-filters .choose-button {
+  max-width: 220px;
+}
+.choose {
+  position: relative;
+}
+.choose-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 160px;
+  min-height: 38px;
+  padding: 7px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--card);
+  color: var(--foreground);
+  font-size: var(--fs-md);
+  text-align: left;
+}
+.choose-button:hover,
+.choose-button[aria-expanded="true"] {
+  border-color: var(--muted-foreground);
+}
+.choose-button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.choose-list {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 100%;
+  max-height: 280px;
+  overflow: auto;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--card);
+  box-shadow: var(--shadow-floating);
+}
+.choose-list button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--foreground);
+  font-size: var(--fs-md);
+  text-align: left;
+}
+.choose-list button:hover,
+.choose-list button[aria-selected="true"] {
+  background: var(--secondary);
+}
+.choose-list button[aria-selected="true"] {
+  color: var(--primary);
+  font-weight: 600;
 }
 .orders-table th,
 .orders-table td {
@@ -11869,14 +11939,47 @@ table[aria-label="Recent order submissions"] .table-actions .action {
 .job-settings {
   display: grid;
   gap: 14px;
+  padding-bottom: 8px;
 }
 .job-settings .order-card {
   background: var(--card);
 }
-.job-settings-pair {
-  display: grid;
-  grid-template-columns: 2fr 1fr;
-  gap: 10px;
+.job-settings-table {
+  width: 100%;
+  min-width: 560px;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+.job-settings-table th {
+  padding: 0 10px 8px 0;
+  text-align: left;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+.job-settings-table td {
+  padding: 8px 10px 8px 0;
+  border-top: 1px solid var(--border);
+  vertical-align: top;
+}
+.job-settings-table td:first-child {
+  min-width: 140px;
+  font-weight: 500;
+}
+.job-settings-table .draft-field {
+  margin: 0;
+}
+.job-settings-table input,
+.job-settings-table select {
+  width: 100%;
+  min-width: 88px;
+}
+.job-settings-table select {
+  padding-right: 28px;
+}
+.job-settings-sites {
+  min-width: 980px;
 }
 .job-settings-save {
   position: sticky;
