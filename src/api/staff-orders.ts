@@ -37,6 +37,9 @@ export const clientJobSettingsOptions = (email: string, clientId: number) =>
  * Saving replaces all settings and the platform keeps no version of them, so this first checks that
  * nobody saved since they were read. Two people saving in the same moment can still collide.
  */
+export async function fillClientJobSettings(clientId: number) {
+  return read(jobSettingsRecord, api(`${settingsPath(clientId)}/from-avionte`, { method: "POST" }));
+}
 export async function saveClientJobSettings(base: JobSettingsRecord, body: object) {
   const url = settingsPath(base.clientId);
   const now = await read(jobSettingsRecord, api("superadmin", url));

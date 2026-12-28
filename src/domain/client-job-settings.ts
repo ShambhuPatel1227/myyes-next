@@ -51,6 +51,8 @@ export const jobSettingsRecord = z.object({
       DETAILS.map(([key]) => key),
       detail,
     ).optional(),
+    requirePositionCategory: z.boolean().optional(),
+    positionCategories: z.array(z.object({ id, name: text })).optional(),
   }),
   sites: z.array(
     z.object({
@@ -186,6 +188,10 @@ export function settingsBody(form: JobSettingsForm, saved: JobSettingsRecord) {
     return { title, min, target, max };
   });
   if (bands.length) settings["payBands"] = bands;
+  if (saved.settings.positionCategories?.length) {
+    settings["positionCategories"] = saved.settings.positionCategories;
+  }
+  if (saved.settings.requirePositionCategory) settings["requirePositionCategory"] = true;
 
   const body: Record<string, unknown> = { settings };
   for (const key of ["avionteCompanyId", "datalinkCompanyKey"]) {
