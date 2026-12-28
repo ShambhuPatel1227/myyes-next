@@ -6,6 +6,7 @@ import { Plus, Trash2, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import {
   clientJobSettingsOptions,
+  fillClientJobSettings,
   saveClientJobSettings,
   staffClientsOptions,
   staffOrdersKey,
@@ -39,8 +40,8 @@ export function ClientJobSettings() {
     <>
       <AdminHeading
         title="Client job settings"
-        purpose="Save each client's Avionté IDs and defaults once, so every job order starts filled in."
-        about="A client order is sent to Avionté as soon as every required ID is saved. The other values are defaults: staff can change them on each order. The IDs come from Avionté. Every change is kept in the audit log."
+        purpose="Choose a client to load its Avionté job-create IDs, then save any YES defaults that Avionté does not hold."
+        about="When a client is chosen, the platform reads Avionté and saves the company, office, contact, job types, custom details, overtime, status and site IDs. Pay bands, markup, the template and Snowflake keys stay as YES saved them. A client order is sent to Avionté as soon as every required ID is saved. Every change is kept in the audit log."
       />
       <Loaded query={clients}>
         {({ clients: list }) => {
@@ -76,8 +77,54 @@ export function ClientJobSettings() {
 }
 
 function Settings({ id, email }: { id: number; email: string }) {
-  const settings = useQuery(clientJobSettingsOptions(email, id));
-  return <Loaded query={settings}>{(saved) => <Form saved={saved} email={email} />}</Loaded>;
+  const { staff } = useDemo();
+  const cache = useQueryClient();
+  const edit = can(staff, "manage-clients");
+  const filled = useQuery({
+    queryKey: [...clientJobSettingsOptions(email, id).queryKey, "from-avionte"],
+    queryFn: async () => {
+      const next = await fillClientJobSettings(id);
+      cache.setQueryData(clientJobSettingsOptions(email, id).queryKey, next);
+      return next;
+    },
+    enabled: edit,
+    retry: false,
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: false,
+  });
+  const settings = useQuery({
+    ...clientJobSettingsOptions(email, id),
+    enabled: !edit || filled.isError,
+  });
+  if (edit && filled.isPending)
+    return (
+      <div className="loading-skeleton" role="status" aria-label="Loading Avionté job settings" />
+    );
+  if (edit && filled.data)
+    return (
+      <>
+        <p className="muted">Avionté job-create IDs were loaded and saved for this client.</p>
+        <Form saved={filled.data} email={email} />
+      </>
+    );
+  return (
+    <Loaded query={settings}>
+      {(saved) => (
+        <>
+          {filled.error && (
+            <div className="form-error" role="alert">
+              <span>{filled.error.message}</span>{" "}
+              <Button onClick={() => void filled.refetch()} disabled={filled.isFetching}>
+                Try Avionté again
+              </Button>
+            </div>
+          )}
+          <Form saved={saved} email={email} />
+        </>
+      )}
+    </Loaded>
+  );
 }
 
 function Form({ saved, email }: { saved: JobSettingsRecord; email: string }) {

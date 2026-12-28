@@ -19,6 +19,8 @@ const saved = jobSettingsRecord.parse({
     markup: 42.5,
     payBands: [{ title: "Packer", min: 17, target: 18.5, max: 20 }],
     customDetails: { resume: { id: 704, name: "Resume", type: "checkbox", defaultValue: "No" } },
+    requirePositionCategory: true,
+    positionCategories: [{ id: 801, name: "Packer" }],
   },
   sites: [
     {
