@@ -162,6 +162,11 @@ function Form({ saved, email }: { saved: JobSettingsRecord; email: string }) {
   const setBands = (work: (bands: JobSettingsForm["bands"]) => JobSettingsForm["bands"]) =>
     setForm((now) => ({ ...now, bands: work(now.bands) }));
   const number = { numeric: true, max: 10 };
+  const cell = (
+    key: string,
+    label: string,
+    opts: { disabled?: boolean; max?: number; numeric?: boolean } = {},
+  ) => <td>{input(key, label, { ...opts, hidden: true, spoken: label })}</td>;
 
   return (
     <form
@@ -190,12 +195,31 @@ function Form({ saved, email }: { saved: JobSettingsRecord; email: string }) {
       </Card>
 
       <Card title="Company">
-        <div className="draft-grid">
-          {input("avionteCompanyId", "Avionté company ID", { ...number, disabled: off || !admin })}
-          {input("datalinkCompanyKey", "Snowflake company key", {
-            ...number,
-            disabled: off || !admin,
-          })}
+        <div className="table-scroll">
+          <table className="job-settings-table">
+            <thead>
+              <tr>
+                <th>Setting</th>
+                <th>Value</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Avionté company ID</td>
+                {cell("avionteCompanyId", "Avionté company ID", {
+                  ...number,
+                  disabled: off || !admin,
+                })}
+              </tr>
+              <tr>
+                <td>Snowflake company key</td>
+                {cell("datalinkCompanyKey", "Snowflake company key", {
+                  ...number,
+                  disabled: off || !admin,
+                })}
+              </tr>
+            </tbody>
+          </table>
         </div>
         {edit && !admin && (
           <p className="muted">Only a client setup admin can change the company IDs.</p>
@@ -203,27 +227,66 @@ function Form({ saved, email }: { saved: JobSettingsRecord; email: string }) {
       </Card>
 
       <Card title="Job order defaults">
-        <div className="draft-grid">
-          {input("template", "Job order template")}
-          {input("markup", "Markup %", { max: 6 })}
-          <Row label="Usual job type" name="defaultJobType">
-            {select("defaultJobType", "Usual job type", JOB_TYPES, "None")}
-          </Row>
-          {input("openStatusId", "Open status: Avionté ID", number)}
-          {REFS.map(([key, label]) => (
-            <div key={key} className="job-settings-pair">
-              {input(`${key}.name`, label)}
-              {input(`${key}.id`, "Avionté ID", { ...number, spoken: `${label}: Avionté ID` })}
-            </div>
-          ))}
+        <div className="table-scroll">
+          <table className="job-settings-table">
+            <thead>
+              <tr>
+                <th>Setting</th>
+                <th>Name / value</th>
+                <th>Avionté ID</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Job order template</td>
+                {cell("template", "Job order template")}
+                <td className="muted">—</td>
+              </tr>
+              <tr>
+                <td>Markup %</td>
+                {cell("markup", "Markup %", { max: 6 })}
+                <td className="muted">—</td>
+              </tr>
+              <tr>
+                <td>Usual job type</td>
+                <td>{select("defaultJobType", "Usual job type", JOB_TYPES, "None")}</td>
+                <td className="muted">—</td>
+              </tr>
+              <tr>
+                <td>Open status</td>
+                <td className="muted">—</td>
+                {cell("openStatusId", "Open status: Avionté ID", number)}
+              </tr>
+              {REFS.map(([key, label]) => (
+                <tr key={key}>
+                  <td>{label}</td>
+                  {cell(`${key}.name`, label)}
+                  {cell(`${key}.id`, `${label}: Avionté ID`, number)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </Card>
 
       <Card title="Avionté IDs of the job types">
-        <div className="draft-grid">
-          {JOB_TYPES.map((type) => (
-            <div key={type}>{input(`jobType.${type}`, type, number)}</div>
-          ))}
+        <div className="table-scroll">
+          <table className="job-settings-table">
+            <thead>
+              <tr>
+                <th>Job type</th>
+                <th>Avionté ID</th>
+              </tr>
+            </thead>
+            <tbody>
+              {JOB_TYPES.map((type) => (
+                <tr key={type}>
+                  <td>{type}</td>
+                  {cell(`jobType.${type}`, type, number)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </Card>
 
@@ -232,7 +295,7 @@ function Form({ saved, email }: { saved: JobSettingsRecord; email: string }) {
           The default is used when the client did not answer. Name, ID and type must match Avionté.
         </p>
         <div className="table-scroll">
-          <table className="draft-details">
+          <table className="job-settings-table">
             <thead>
               <tr>
                 <th>Detail</th>
@@ -246,12 +309,10 @@ function Form({ saved, email }: { saved: JobSettingsRecord; email: string }) {
               {DETAILS.map(([key, label]) => (
                 <tr key={key}>
                   <td>{label}</td>
-                  <td>{input(`${key}.name`, `${label}: name in Avionté`, { hidden: true })}</td>
-                  <td>{input(`${key}.id`, `${label}: Avionté ID`, { ...number, hidden: true })}</td>
+                  {cell(`${key}.name`, `${label}: name in Avionté`)}
+                  {cell(`${key}.id`, `${label}: Avionté ID`, number)}
                   <td>{select(`${key}.type`, `${label}: type`, DETAIL_TYPES)}</td>
-                  <td>
-                    {input(`${key}.defaultValue`, `${label}: default`, { hidden: true, max: 100 })}
-                  </td>
+                  {cell(`${key}.defaultValue`, `${label}: default`, { max: 100 })}
                 </tr>
               ))}
             </tbody>
@@ -264,7 +325,7 @@ function Form({ saved, email }: { saved: JobSettingsRecord; email: string }) {
           Used when the title of an order is the same. Bill rate is pay plus markup.
         </p>
         <div className="table-scroll">
-          <table className="draft-details">
+          <table className="job-settings-table">
             <thead>
               <tr>
                 <th>Job title</th>
@@ -321,22 +382,53 @@ function Form({ saved, email }: { saved: JobSettingsRecord; email: string }) {
         </Button>
       </Card>
 
-      {base.sites.map((site) => {
-        const at = (key: string) => `site.${site.siteId}.${key}`;
-        return (
-          <Card key={site.siteId} title={`Site: ${site.name}`}>
-            <div className="draft-grid">
-              {input(at("address"), "Address", { max: 300 })}
-              {input(at("contactName"), "Contact name", { max: 100 })}
-              {input(at("contactPhone"), "Contact phone", { max: 50 })}
-              {input(at("avionteBranchId"), "Avionté branch ID", number)}
-              {input(at("avionteAddressId"), "Avionté worksite address ID", number)}
-              {input(at("datalinkBranchKey"), "Snowflake branch key", { max: 100 })}
-              {input(at("datalinkLocation"), "Snowflake location", { max: 100 })}
-            </div>
-          </Card>
-        );
-      })}
+      <Card title="Sites">
+        <div className="table-scroll">
+          <table className="job-settings-table job-settings-sites">
+            <thead>
+              <tr>
+                <th>Site</th>
+                <th>Address</th>
+                <th>Contact name</th>
+                <th>Contact phone</th>
+                <th>Avionté branch ID</th>
+                <th>Worksite address ID</th>
+                <th>Snowflake branch key</th>
+                <th>Snowflake location</th>
+              </tr>
+            </thead>
+            <tbody>
+              {base.sites.length ? (
+                base.sites.map((site) => {
+                  const at = (key: string) => `site.${site.siteId}.${key}`;
+                  return (
+                    <tr key={site.siteId}>
+                      <td>{site.name}</td>
+                      {cell(at("address"), `${site.name}: address`, { max: 300 })}
+                      {cell(at("contactName"), `${site.name}: contact name`, { max: 100 })}
+                      {cell(at("contactPhone"), `${site.name}: contact phone`, { max: 50 })}
+                      {cell(at("avionteBranchId"), `${site.name}: Avionté branch ID`, number)}
+                      {cell(at("avionteAddressId"), `${site.name}: worksite address ID`, number)}
+                      {cell(at("datalinkBranchKey"), `${site.name}: Snowflake branch key`, {
+                        max: 100,
+                      })}
+                      {cell(at("datalinkLocation"), `${site.name}: Snowflake location`, {
+                        max: 100,
+                      })}
+                    </tr>
+                  );
+                })
+              ) : (
+                <tr>
+                  <td colSpan={8} className="muted">
+                    This client has no sites yet.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </Card>
 
       {edit && (
         <div className="job-settings-save">

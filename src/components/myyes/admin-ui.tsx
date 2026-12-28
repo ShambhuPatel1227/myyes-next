@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Check, ChevronDown } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Button, Eyebrow, Modal } from "./primitives";
 import { useDemo } from "./context";
@@ -319,19 +320,62 @@ export function Choose({
   onChange: (v: string) => void;
   options: readonly (string | [string, string])[];
 }) {
+  const items: [string, string][] = options.map((o) =>
+    typeof o === "string" ? [o, o] : [o[0], o[1]],
+  );
+  const current = items.find(([id]) => id === value)?.[1] ?? value;
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open]);
   return (
-    <Field label={label}>
-      <select value={value} onChange={(e) => onChange(e.target.value)}>
-        {options.map((o) => {
-          const [id, text] = typeof o === "string" ? [o, o] : o;
-          return (
-            <option key={id} value={id}>
-              {text}
-            </option>
-          );
-        })}
-      </select>
-    </Field>
+    <div className="filter-field choose" ref={root}>
+      <span>{label}</span>
+      <button
+        type="button"
+        className="choose-button"
+        aria-label={label}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((now) => !now)}
+      >
+        <span>{current || label}</span>
+        <ChevronDown size={16} aria-hidden="true" />
+      </button>
+      {open && (
+        <ul className="choose-list" role="listbox" aria-label={label}>
+          {items.map(([id, text]) => (
+            <li key={id}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={id === value}
+                onClick={() => {
+                  onChange(id);
+                  setOpen(false);
+                }}
+              >
+                <span>{text}</span>
+                {id === value && <Check size={14} aria-hidden="true" />}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 export const portalPaths = {
