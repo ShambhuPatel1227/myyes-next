@@ -450,6 +450,32 @@
       ]
     },
     {
+      "code": "request_workspace",
+      "audience": "staff",
+      "live": true,
+      "permissions": [
+        {
+          "code": "request_workspace.view",
+          "uiKeys": [
+            "client-requests"
+          ],
+          "adminUiKeys": []
+        },
+        {
+          "code": "request_workspace.create",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "request_workspace.edit",
+          "uiKeys": [
+            "client-requests-act"
+          ],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
       "code": "avionte_job_order",
       "audience": "staff",
       "live": true,

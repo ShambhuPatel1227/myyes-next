@@ -29,6 +29,7 @@ import {
   splitEvents,
   type StaffOrderDetail,
 } from "@/domain/staff-orders";
+import { requestKey } from "@/domain/request-contract";
 import { Link } from "@/lib/navigation";
 import { OrderPage } from "./admin-orders";
 import { when } from "./admin-ui";
@@ -36,12 +37,15 @@ import { useDemo } from "./context";
 import { Menu, PriorityChip } from "./orders-shared";
 import { Badge, Button, Modal } from "./primitives";
 import { StaffJobDraft } from "./staff-job-draft";
+import { StaffRequestPage } from "./staff-request-detail";
 import { Problem, RequestStatusPill, ResponseDue, sentence } from "./staff-orders";
 import { Loaded } from "./use-orders";
 
-/** `/admin/orders/$id`: an order from the platform, or another request from the sample data. */
+/** `/admin/orders/$id`: an order or a request from the platform, or one from the sample data. */
 export function WorkspaceItem({ id }: { id: string }) {
   const request = orderRequestId(id);
+  const other = requestKey(id);
+  if (other) return <StaffRequestPage key={other} id={other} />;
   return request === null ? <OrderPage id={id} /> : <StaffOrderPage key={request} id={request} />;
 }
 

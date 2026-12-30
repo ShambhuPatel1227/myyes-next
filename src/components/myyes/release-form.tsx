@@ -170,17 +170,7 @@ function ReleaseForm({ o }: { o: ClientOrder }) {
             (t) =>
               t && (
                 <li key={t.id}>
-                  {can(demo.client, "requests") ? (
-                    <Link
-                      to="/portal/requests"
-                      search={{ ticket: t.id }}
-                      className="table-text-button"
-                    >
-                      {t.id}
-                    </Link>
-                  ) : (
-                    <strong>{t.id}</strong>
-                  )}
+                  <strong>{t.id}</strong>
                   <span>
                     {t.kind === "New order"
                       ? `Replacement order for ${t.request?.positions} ${t.subject}${t.request?.positions === 1 ? "" : "s"}, needed by ${dateLabel(t.request?.start ?? "")}`

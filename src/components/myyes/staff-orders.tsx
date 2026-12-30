@@ -72,27 +72,27 @@ export function ResponseDue({
 
 export const sentence = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
-const STATES = [
+export const STATES = [
   ["open", "Open"],
   ["closed", "Closed"],
   ["all", "All"],
 ] as const;
 /** `who` in the address, and its label. */
-const OWNERS = [
+export const OWNERS = [
   ["", "My clients"],
   ["me", "Assigned to me"],
   ["unassigned", "Unassigned"],
   ["overdue", "Overdue"],
 ] as const;
 
-// The sample requests have no tab until they have an API. Links from the sample dashboard and
+// The older sample requests have no tab. Links from the sample dashboard and
 // notifications (`?queue=requests`) still open them, marked as sample data.
 const QUEUES = [
   ["orders", "New orders"],
   ["questions", "Order questions"],
 ] as const;
 
-/** `/admin/orders`: orders and their questions from the platform, and the other sample requests. */
+/** `/admin/orders`: orders and their questions from the platform. */
 export function OrderWorkspace() {
   const [f, set] = useFilters();
   const queue = workspaceQueue(f);
@@ -108,7 +108,7 @@ export function OrderWorkspace() {
           className={queue === id ? "active" : ""}
           aria-pressed={queue === id}
           onClick={() => {
-            // The three lists do not share filters.
+            // The lists do not share filters.
             const none = Object.fromEntries(Object.keys(f).map((key) => [key, undefined]));
             set({ ...none, queue: id === "orders" ? undefined : id });
           }}
@@ -123,7 +123,7 @@ export function OrderWorkspace() {
     <>
       <AdminHeading
         title="Order workspace"
-        purpose="Review client orders, answer questions and create job orders in Avionté."
+        purpose="Review client orders, answer questions about them, and create job orders in Avionté."
         about="An order arrives as ORD when a client submits it, and gets its JO number once the job order exists in Avionté. A first response is due within 24 hours, not counting weekends. You see the clients you cover. All times are Mountain Time."
       >
         {switcher}
@@ -133,7 +133,7 @@ export function OrderWorkspace() {
   );
 }
 
-function Pages({
+export function Pages({
   page,
   total,
   busy,

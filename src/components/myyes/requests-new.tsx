@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Link, useNavigate, useSearch } from "@/lib/navigation";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
   BriefcaseBusiness,
@@ -14,36 +14,25 @@ import {
   UsersRound,
   X,
 } from "lucide-react";
-import { toast } from "sonner";
-import { NOW, type Associate, type Ticket } from "@/api/mock";
-import { sessionUser, can, dateLabel } from "@/domain/myyes";
-import { clientOrders } from "@/domain/portal-orders";
-import { QUESTION_HELD } from "@/domain/questions";
+import { orderListOptions } from "@/api/orders";
+import { associatesOptions, requestChange, requestWorkers } from "@/api/requests";
 import {
-  ASSOCIATE_REQUEST_FIELDS,
-  ASSOCIATE_REQUEST_TYPES,
-  PRIORITIES,
-  REQUEST_TYPES,
-  WORKER_REQUEST_SAVED,
-  associateFacts,
-  associateRequestProblems,
-  submitAssociateRequest,
-  submitWorkerRequest,
-  workerRequestProblems,
-  type RequestType,
-} from "@/domain/request-intake";
-import { sendableKinds } from "@/domain/requests";
-import { jobNo } from "@/domain/job-orders";
-import { useRequisitions, useWorkspace } from "./use-data";
-import { useDemo } from "./context";
+  ASSOCIATE_LIMIT,
+  ASSOCIATE_SUBTYPES,
+  associateAnswers,
+  firstAnswers,
+  YES_NO,
+  type AssociateChoice,
+} from "@/domain/request-contract";
+import { PRIORITIES, REQUEST_TYPES, type RequestType } from "@/domain/request-intake";
+import { Link, useNavigate, useSearch } from "@/lib/navigation";
 import { Field, OrderForm } from "./order-form";
 import { Button, Empty, PageHeading } from "./primitives";
 import { QuestionForm } from "./questions-page";
 import { useLeaveGuard } from "./use-leave-guard";
-import { useLocationView } from "./use-location";
+import { Loaded, stamp, useOrderSites, useOrderUser } from "./use-orders";
+import { RequestPreviewNotice, useRequestUser, useSendRequest } from "./use-requests";
 
-const newKey = (p: string) =>
-  `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`.padEnd(16, "0");
 const ICONS: Record<RequestType, ReactNode> = {
   question: <MessageCircleQuestion size={20} />,
   order: <BriefcaseBusiness size={20} />,
@@ -67,142 +56,241 @@ function NextSteps({ children }: { children?: ReactNode }) {
         </li>
         <li>
           <span className="intake-step">03</span>
-          You get a notification when they reply or need something from you.
+          Watch for “Needs your reply” there when YES needs something from you.
         </li>
       </ol>
     </section>
   );
 }
 
-/** Active associates in the location view, sorted by name. */
-function useScopedAssociates(includeEnded = false) {
-  const data = useWorkspace();
-  const view = useLocationView();
-  return useMemo(
-    () =>
-      data.associates
-        .filter(
-          (a) =>
-            (includeEnded || a.status === "Active") &&
-            (!view.names || view.names.includes(a.location)),
-        )
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    [data.associates, view.names, includeEnded],
+/** Focuses the first field with a problem, once its message is on the page. */
+const focusFirst = (prefix: string, problems: Record<string, string>) => {
+  const first = Object.keys(problems)[0];
+  if (first) window.setTimeout(() => document.getElementById(`${prefix}-${first}`)?.focus(), 0);
+  return Boolean(first);
+};
+const about = (a: AssociateChoice) =>
+  [a.order?.title, a.site?.name, a.status === "ended" ? "Past associate" : ""]
+    .filter(Boolean)
+    .join(" · ");
+
+function Segmented({
+  id,
+  label,
+  value,
+  options,
+  onChange,
+  full = false,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  options: readonly (readonly [string, string])[];
+  onChange: (value: string) => void;
+  full?: boolean;
+}) {
+  return (
+    <div className={`intake-field ${full ? "full" : ""}`}>
+      <span className="intake-label" id={`${id}-label`}>
+        {label}
+      </span>
+      <div className="segmented" role="radiogroup" aria-labelledby={`${id}-label`}>
+        {options.map(([v, text]) => (
+          <label key={v} className={value === v ? "checked" : ""}>
+            <input
+              type="radio"
+              name={id}
+              value={v}
+              checked={value === v}
+              onChange={() => onChange(v)}
+            />
+            {text}
+          </label>
+        ))}
+      </div>
+    </div>
   );
 }
 
-function useAfterSave() {
-  const demo = useDemo();
-  const view = useLocationView();
-  const navigate = useNavigate();
-  return (t: Ticket, existing: boolean, release: () => void, message: string) => {
-    if (!existing) {
-      demo.setTickets((all) => [t, ...all]);
-      demo.notify("staff", demo.company, `New ${t.kind.toLowerCase()} ${t.id}: ${t.subject}`, t.id);
-      demo.log("client", "ticket.create", t.id, { kind: t.kind });
-      toast.success(message);
-    }
-    release();
-    navigate({
-      to: "/portal/requests",
-      search: { ticket: t.id, ...(view.selected ? { location: view.selected } : {}) },
-    });
-  };
+function SiteField({
+  id,
+  value,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const { sites } = useOrderSites();
+  return (
+    <Field id={id} label="Location">
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Not sure</option>
+        {sites.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.name}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
 }
 
-/** Associate change request: the inventory's request types with their own fields. */
+function FormEnd({
+  problem,
+  pending,
+  onCancel,
+}: {
+  problem: string;
+  pending: boolean;
+  onCancel: () => void;
+}) {
+  return (
+    <>
+      {problem && (
+        <p className="form-error intake-problem" role="alert">
+          <TriangleAlert size={15} />
+          {problem}
+        </p>
+      )}
+      <div className="intake-actions">
+        <small>
+          <span className="req" aria-hidden="true">
+            *
+          </span>{" "}
+          Required.
+        </small>
+        <div>
+          <Button type="button" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button primary type="submit" disabled={pending}>
+            <Send size={15} />
+            {pending ? "Submitting..." : "Submit Request"}
+          </Button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+const TYPED = "typed";
+
+/** Associate change request: one person, the type and that type's own answers. */
 function AssociateRequestForm({ onCancel }: { onCancel: () => void }) {
-  const demo = useDemo();
-  const search = useSearch();
-  const people = useScopedAssociates();
-  const save = useAfterSave();
-  const [associateId, setAssociateId] = useState(
-    people.some((a) => a.id === search.associate) ? (search.associate ?? "") : "",
-  );
-  const [requestType, setRequestType] = useState("");
+  const { email } = useRequestUser();
+  const { selected } = useOrderSites();
+  const people = useQuery(associatesOptions(email, false));
+  // The location in the address narrows the list, as on the other pages.
+  const choices = (people.data ?? []).filter((p) => !selected || p.site?.id === selected.id);
+  const [chosen, setChosen] = useState("");
+  const [typed, setTyped] = useState("");
+  const [site, setSite] = useState(String(selected?.id ?? ""));
+  const [subtype, setSubtype] = useState("");
   const [details, setDetails] = useState("");
   const [priority, setPriority] = useState("normal");
   const [values, setValues] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [problem, setProblem] = useState("");
-  const key = useRef(newKey("ar"));
-  const guard = useLeaveGuard(Boolean(associateId || requestType || details.trim()), GUARD);
-  const a = people.find((x) => x.id === associateId);
-  const facts = a ? associateFacts(a, NOW) : null;
-  const fields = ASSOCIATE_REQUEST_FIELDS[requestType] ?? [];
-  const clear = (k: string) => errors[k] && setErrors((e) => ({ ...e, [k]: "" }));
-  const chooseType = (t: string) => {
-    setRequestType(t);
-    clear("requestType");
-    setValues(
-      Object.fromEntries(
-        (ASSOCIATE_REQUEST_FIELDS[t] ?? [])
-          .filter((f) => f.initial)
-          .map((f) => [f.key, f.initial ?? ""]),
-      ),
-    );
-  };
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const input = { associateId, requestType, details, priority, values };
-    const found = associateRequestProblems(input);
-    if (Object.keys(found).length) {
-      setErrors(found);
-      setProblem("");
-      const first = Object.keys(found)[0];
-      document.getElementById(`ar-${first}`)?.focus();
-      return;
-    }
-    const r = submitAssociateRequest(input, {
-      tickets: demo.tickets,
-      company: demo.company,
-      author: demo.client?.name ?? "",
-      key: key.current,
-      now: NOW,
-      date: dateLabel(NOW),
-      associates: people,
+  const guard = useLeaveGuard(Boolean(chosen || subtype || details.trim()), GUARD);
+  const sending = useSendRequest(requestChange, guard.release);
+  const person = choices.find((p) => String(p.id) === chosen);
+  const clear = (k: string) => setErrors(({ [k]: _, ...rest }) => rest);
+  const submit = () => {
+    const answers = associateAnswers(subtype, values);
+    const found: Record<string, string> = {
+      ...(chosen && (person || chosen === TYPED)
+        ? {}
+        : { associate: "Choose the associate this request is about." }),
+      ...(chosen === TYPED && !typed.trim() ? { name: "Enter the associate's name." } : {}),
+      ...(subtype ? {} : { subtype: "Select a request type." }),
+      ...answers.problems,
+      ...(details.trim() ? {} : { details: "Describe your request." }),
+    };
+    setErrors(found);
+    if (focusFirst("ar", found)) return sending.setProblem("");
+    sending.submit({
+      subtype,
+      person: person ? { associateId: person.id } : { name: typed.trim() },
+      message: details.trim(),
+      details: answers.details,
+      priority,
+      // The platform knows the site of a chosen person.
+      siteId: person ? undefined : Number(site) || undefined,
     });
-    if (r.problem !== null) {
-      setProblem(r.problem);
-      return;
-    }
-    save(r.value, r.existing, guard.release, "Your request was submitted.");
   };
-  const err = (k: string) => errors[k] || undefined;
   return (
     <div className="intake-layout">
-      <form className="intake-card" noValidate onSubmit={submit} aria-label="Associate change">
+      <form
+        className="intake-card"
+        noValidate
+        aria-label="Associate change"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
         <fieldset className="intake-section">
           <legend>
             <span className="intake-step">01</span>Associate
           </legend>
           <div className="intake-grid">
-            <Field id="ar-associate" label="Associate" required error={err("associate")} full>
+            <Field
+              id="ar-associate"
+              label="Associate"
+              required
+              full
+              error={errors["associate"]}
+              hint={
+                people.error
+                  ? `${people.error.message} You can still enter a name.`
+                  : (people.data?.length ?? 0) >= ASSOCIATE_LIMIT
+                    ? `Showing the first ${ASSOCIATE_LIMIT}. If someone is missing, enter their name.`
+                    : undefined
+              }
+            >
               <select
                 id="ar-associate"
-                value={associateId}
-                aria-invalid={Boolean(err("associate"))}
+                value={chosen}
+                aria-invalid={Boolean(errors["associate"])}
                 onChange={(e) => {
-                  setAssociateId(e.target.value);
+                  setChosen(e.target.value);
                   clear("associate");
                 }}
               >
-                <option value="">Select an associate...</option>
-                {people.map((p) => (
+                <option value="">
+                  {people.isPending ? "Loading associates..." : "Select an associate..."}
+                </option>
+                {choices.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.name} · {p.position} · {p.location}
+                    {[p.name, about(p)].filter(Boolean).join(" · ")}
                   </option>
                 ))}
+                <option value={TYPED}>Someone not in this list</option>
               </select>
             </Field>
-            {a && (
-              <Field id="ar-placement" label="Placement" full>
-                <select id="ar-placement" value={a.id} disabled>
-                  <option value={a.id}>
-                    {a.position} · {dateLabel(a.start)}
-                  </option>
-                </select>
-              </Field>
+            {chosen === TYPED && (
+              <>
+                <Field
+                  id="ar-name"
+                  label="Associate's name"
+                  required
+                  error={errors["name"]}
+                  hint="YES will match this name to their record."
+                >
+                  <input
+                    id="ar-name"
+                    value={typed}
+                    maxLength={100}
+                    autoComplete="off"
+                    aria-invalid={Boolean(errors["name"])}
+                    onChange={(e) => {
+                      setTyped(e.target.value);
+                      clear("name");
+                    }}
+                  />
+                </Field>
+                <SiteField id="ar-site" value={site} onChange={setSite} />
+              </>
             )}
           </div>
         </fieldset>
@@ -211,125 +299,90 @@ function AssociateRequestForm({ onCancel }: { onCancel: () => void }) {
             <span className="intake-step">02</span>Request
           </legend>
           <div className="intake-grid">
-            <Field id="ar-requestType" label="Request type" required error={err("requestType")}>
+            <Field id="ar-subtype" label="Request type" required error={errors["subtype"]}>
               <select
-                id="ar-requestType"
-                value={requestType}
-                aria-invalid={Boolean(err("requestType"))}
-                onChange={(e) => chooseType(e.target.value)}
+                id="ar-subtype"
+                value={subtype}
+                aria-invalid={Boolean(errors["subtype"])}
+                onChange={(e) => {
+                  setSubtype(e.target.value);
+                  setValues(firstAnswers(e.target.value));
+                  setErrors({});
+                }}
               >
                 <option value="">Select request type...</option>
-                {ASSOCIATE_REQUEST_TYPES.map((t) => (
-                  <option key={t}>{t}</option>
+                {Object.entries(ASSOCIATE_SUBTYPES).map(([id, { label }]) => (
+                  <option key={id} value={id}>
+                    {label}
+                  </option>
                 ))}
               </select>
             </Field>
-            <div className="intake-field">
-              <span className="intake-label" id="ar-priority-label">
-                Priority
-              </span>
-              <div className="segmented" role="radiogroup" aria-labelledby="ar-priority-label">
-                {PRIORITIES.map(([v, label]) => (
-                  <label key={v} className={priority === v ? "checked" : ""}>
-                    <input
-                      type="radio"
-                      name="request-priority"
-                      value={v}
-                      checked={priority === v}
-                      onChange={() => setPriority(v)}
-                    />
-                    {label}
-                  </label>
-                ))}
-              </div>
-            </div>
-            {fields.map((f) => {
-              const id = `ar-${f.key}`;
-              const value = values[f.key] ?? "";
-              const setV = (v: string) => {
-                setValues((x) => ({ ...x, [f.key]: v }));
-                clear(f.key);
+            <Segmented
+              id="ar-priority"
+              label="Priority"
+              value={priority}
+              options={PRIORITIES}
+              onChange={setPriority}
+            />
+            {(ASSOCIATE_SUBTYPES[subtype]?.answers ?? []).map((a) => {
+              const id = `ar-${a.key}`;
+              const value = values[a.key] ?? "";
+              const set = (v: string) => {
+                setValues((x) => ({ ...x, [a.key]: v }));
+                clear(a.key);
               };
-              if (f.kind === "readonly")
+              if (a.kind === "yes_no")
                 return (
-                  <Field key={f.key} id={id} label={f.label}>
-                    <input id={id} readOnly value={facts && f.from ? facts[f.from] : ""} />
-                  </Field>
+                  <Segmented
+                    key={a.key}
+                    id={id}
+                    label={a.label}
+                    value={value}
+                    options={a.options ?? YES_NO}
+                    onChange={set}
+                  />
                 );
-              if (f.kind === "radio")
-                return (
-                  <div className="intake-field" key={f.key}>
-                    <span className="intake-label" id={`${id}-label`}>
-                      {f.label}
-                    </span>
-                    <div className="segmented" role="radiogroup" aria-labelledby={`${id}-label`}>
-                      {f.options?.map(([v, label]) => (
-                        <label key={v} className={value === v ? "checked" : ""}>
-                          <input
-                            type="radio"
-                            name={f.key}
-                            value={v}
-                            checked={value === v}
-                            onChange={() => setV(v)}
-                          />
-                          {label}
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                );
-              if (f.kind === "checkbox")
-                return (
-                  <label className="check-row" key={f.key}>
-                    <input
-                      type="checkbox"
-                      checked={value === "1"}
-                      onChange={(e) => setV(e.target.checked ? "1" : "")}
-                    />
-                    <span>{f.label}</span>
-                  </label>
-                );
-              if (f.kind === "select")
-                return (
-                  <Field key={f.key} id={id} label={f.label} error={err(f.key)}>
-                    <select id={id} value={value} onChange={(e) => setV(e.target.value)}>
-                      {f.options?.map(([v, label]) => (
+              return (
+                <Field
+                  key={a.key}
+                  id={id}
+                  label={a.label}
+                  required={Boolean(a.required)}
+                  error={errors[a.key]}
+                >
+                  {a.kind === "choice" ? (
+                    <select id={id} value={value} onChange={(e) => set(e.target.value)}>
+                      <option value="">Select reason...</option>
+                      {a.options?.map(([v, label]) => (
                         <option key={v} value={v}>
                           {label}
                         </option>
                       ))}
                     </select>
-                  </Field>
-                );
-              return (
-                <Field
-                  key={f.key}
-                  id={id}
-                  label={f.label}
-                  required={Boolean(f.required)}
-                  error={err(f.key)}
-                >
-                  <input
-                    id={id}
-                    type={f.kind}
-                    value={value}
-                    placeholder={f.placeholder}
-                    disabled={f.key === "new_end_date" && values["indefinite"] === "1"}
-                    min={f.kind === "number" ? 1 : undefined}
-                    max={f.kind === "number" ? 99 : undefined}
-                    aria-invalid={Boolean(err(f.key))}
-                    onChange={(e) => setV(e.target.value)}
-                  />
+                  ) : (
+                    <input
+                      id={id}
+                      type={a.kind === "day" ? "date" : a.kind === "count" ? "number" : "text"}
+                      value={value}
+                      placeholder={a.placeholder}
+                      disabled={a.key === "newEndDate" && values["indefinite"] === "yes"}
+                      {...(a.kind === "count" ? { min: 1, max: 999 } : { maxLength: 200 })}
+                      aria-invalid={Boolean(errors[a.key])}
+                      onChange={(e) => set(e.target.value)}
+                    />
+                  )}
                 </Field>
               );
             })}
-            <Field id="ar-details" label="Details" required error={err("details")} full>
+            <Field id="ar-details" label="Details" required error={errors["details"]} full>
               <textarea
                 id="ar-details"
                 rows={4}
+                maxLength={2000}
                 value={details}
                 placeholder="Describe your request..."
-                aria-invalid={Boolean(err("details"))}
+                aria-invalid={Boolean(errors["details"])}
                 onChange={(e) => {
                   setDetails(e.target.value);
                   clear("details");
@@ -338,64 +391,30 @@ function AssociateRequestForm({ onCancel }: { onCancel: () => void }) {
             </Field>
           </div>
         </fieldset>
-        {problem && (
-          <p className="form-error intake-problem" role="alert">
-            <TriangleAlert size={15} />
-            {problem}
-          </p>
-        )}
-        <div className="intake-actions">
-          <small>
-            <span className="req" aria-hidden="true">
-              *
-            </span>{" "}
-            Required. Demo only: the request is added to your requests and no email is sent.
-          </small>
-          <div>
-            <Button type="button" onClick={onCancel}>
-              Cancel
-            </Button>
-            <Button primary type="submit">
-              <Send size={15} />
-              Submit Request
-            </Button>
-          </div>
-        </div>
+        <FormEnd problem={sending.problem} pending={sending.pending} onCancel={onCancel} />
       </form>
       <aside className="intake-aside" aria-label="About this request">
         <section className="intake-panel">
           <h3>Associate</h3>
-          {a && facts ? (
+          {person ? (
             <dl className="intake-facts">
-              <div>
-                <dt>Name</dt>
-                <dd>
-                  {a.name} <small>{a.id}</small>
-                </dd>
-              </div>
-              <div>
-                <dt>Position</dt>
-                <dd>{a.position}</dd>
-              </div>
-              <div>
-                <dt>Location</dt>
-                <dd>{a.location}</dd>
-              </div>
-              <div>
-                <dt>Shift</dt>
-                <dd>{a.shift}</dd>
-              </div>
-              <div>
-                <dt>Pay rate</dt>
-                <dd>{facts.rate}</dd>
-              </div>
-              <div>
-                <dt>On assignment</dt>
-                <dd>{facts.days}</dd>
-              </div>
+              {[
+                ["Name", person.name],
+                ["Position", person.order?.title],
+                ["Location", person.site?.name],
+                ["Start date", person.startDate && stamp(person.startDate)],
+              ].map(
+                ([label, value]) =>
+                  value && (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd>{value}</dd>
+                    </div>
+                  ),
+              )}
             </dl>
           ) : (
-            <p>Choose an associate to see their placement details here.</p>
+            <p>Choose an associate to see their placement here.</p>
           )}
         </section>
         <NextSteps />
@@ -405,93 +424,127 @@ function AssociateRequestForm({ onCancel }: { onCancel: () => void }) {
   );
 }
 
-/** Named workers: pick associates, then say what the request is for. */
+const OTHER_JOB = "other";
+/** `about` tells two people with the same name apart. */
+type Picked = { associateId: number | null; name: string; about: string };
+
+/** Named workers: pick or type the people, then say what the request is for. */
 function WorkerRequestForm({ onCancel }: { onCancel: () => void }) {
-  const demo = useDemo();
-  const search = useSearch();
-  const view = useLocationView();
-  const people = useScopedAssociates(true);
-  const reqs = useRequisitions();
-  const openOrders = clientOrders(reqs, demo.company, view.names, NOW)
-    .filter((o) => o.status === "Open")
-    .sort((a, b) => b.opened.localeCompare(a.opened));
-  const save = useAfterSave();
-  const [first0, ...rest] = sessionUser(demo.client).name.split(" ");
+  const { user, email } = useRequestUser();
+  const orderAccess = useOrderUser().access;
+  const { selected } = useOrderSites();
   const [query, setQuery] = useState("");
-  const [ids, setIds] = useState<string[]>(
-    people.some((a) => a.id === search.associate) ? [search.associate!] : [],
-  );
-  const [requestType, setRequestType] = useState("general_request");
-  const [orderId, setOrderId] = useState("");
-  const [otherName, setOtherName] = useState("");
-  const [start, setStart] = useState("");
-  const [shift, setShift] = useState("");
-  const [notes, setNotes] = useState("");
-  const [first, setFirst] = useState(first0 ?? "");
-  const [last, setLast] = useState(rest.join(" "));
-  const [phone, setPhone] = useState("");
+  const [search, setSearch] = useState("");
+  useEffect(() => {
+    const id = window.setTimeout(() => setSearch(query.trim()), 250);
+    return () => window.clearTimeout(id);
+  }, [query]);
+  const people = useQuery({
+    ...associatesOptions(email, true, search),
+    placeholderData: keepPreviousData,
+  });
+  const matches = (people.data ?? []).filter((p) => !selected || p.site?.id === selected.id);
+  const orders = useQuery({
+    ...orderListOptions(email, { siteId: selected?.id }),
+    enabled: orderAccess.view,
+  });
+  const [picked, setPicked] = useState<Picked[]>([]);
+  const [typed, setTyped] = useState("");
+  const [subtype, setSubtype] = useState<"general_request" | "specific_order">("general_request");
+  const [job, setJob] = useState("");
+  const [f, setF] = useState({
+    jobName: "",
+    startDate: "",
+    shift: "",
+    message: "",
+    contactName: user.name,
+    contactPhone: "",
+  });
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [problem, setProblem] = useState("");
-  const [busy, setBusy] = useState(false);
-  const key = useRef(newKey("wr"));
   const guard = useLeaveGuard(
-    Boolean(ids.length || [notes, shift, start, phone, otherName, orderId].some((v) => v.trim())),
+    Boolean(
+      picked.length || [typed, job, f.jobName, f.startDate, f.shift, f.message].some((v) => v),
+    ),
     GUARD,
   );
-  const q = query.trim().toLowerCase();
-  const matches = people.filter(
-    (p) => !q || p.name.toLowerCase().includes(q) || p.id.toLowerCase().includes(q),
-  );
-  const toggle = (id: string) => {
-    setIds((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]));
-    if (errors["associates"]) setErrors((e) => ({ ...e, associates: "" }));
+  const sending = useSendRequest(requestWorkers, guard.release);
+  const has = (id: number) => picked.some((p) => p.associateId === id);
+  const clear = (k: string) => setErrors(({ [k]: _, ...rest }) => rest);
+  const toggle = (a: AssociateChoice) => {
+    setPicked((x) =>
+      has(a.id)
+        ? x.filter((p) => p.associateId !== a.id)
+        : [...x, { associateId: a.id, name: a.name, about: about(a) }],
+    );
+    clear("associates");
   };
-  const selected = ids
-    .map((id) => people.find((p) => p.id === id))
-    .filter((p): p is Associate => Boolean(p));
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (busy) return;
-    const input = {
-      associateIds: ids,
-      requestType,
-      orderId: requestType === "specific_order" ? orderId : "",
-      otherName: requestType === "specific_order" && orderId === "__other" ? otherName : "",
-      start,
-      shift,
-      notes,
-      first,
-      last,
-      phone,
+  const addTyped = () => {
+    const name = typed.trim();
+    if (!name) return;
+    if (!picked.some((p) => p.name.toLowerCase() === name.toLowerCase()))
+      setPicked((x) => [...x, { associateId: null, name, about: "Typed name" }]);
+    setTyped("");
+    clear("associates");
+  };
+  // Without the orders page there is no list to choose from, only a job name.
+  const choosing = orderAccess.view;
+  const other = !choosing || job === OTHER_JOB;
+  const forJob = subtype === "specific_order";
+  const submit = () => {
+    const found: Record<string, string> = {
+      ...(picked.length ? {} : { associates: "Choose or add at least one associate." }),
+      ...(picked.length > 50 ? { associates: "Choose at most 50 associates." } : {}),
+      ...(typed.trim() ? { typed: "Add this name, or clear it." } : {}),
+      ...(forJob && choosing && !job ? { job: "Select a job order, or Other." } : {}),
+      ...(forJob && other && !f.jobName.trim() ? { jobName: "Enter the job or project." } : {}),
     };
-    const found = workerRequestProblems(input, { associates: people, openOrders });
-    if (Object.keys(found).length) {
-      setErrors(found);
-      document.getElementById(`wr-${Object.keys(found)[0]}`)?.focus();
-      return;
-    }
-    setBusy(true);
-    const r = submitWorkerRequest(input, {
-      tickets: demo.tickets,
-      company: demo.company,
-      author: demo.client?.name ?? "",
-      key: key.current,
-      now: NOW,
-      date: dateLabel(NOW),
-      associates: people,
-      openOrders,
-      location: view.selected,
+    setErrors(found);
+    if (focusFirst("wr", found)) return sending.setProblem("");
+    const text = (v: string) => v.trim() || undefined;
+    sending.submit({
+      subtype,
+      people: picked.map(({ associateId, name }) => (associateId ? { associateId } : { name })),
+      orderKey: forJob && !other ? job : undefined,
+      jobName: forJob && other ? text(f.jobName) : undefined,
+      startDate: text(f.startDate),
+      shift: text(f.shift),
+      message: text(f.message),
+      contactName: text(f.contactName),
+      contactPhone: text(f.contactPhone),
     });
-    setBusy(false);
-    if (r.problem !== null) {
-      setProblem(r.problem);
-      return;
-    }
-    save(r.value, r.existing, guard.release, WORKER_REQUEST_SAVED);
   };
+  const input = (
+    k: keyof typeof f,
+    label: string,
+    maxLength: number,
+    more: { type?: string; placeholder?: string; autoComplete?: string } = {},
+  ) => (
+    <Field id={`wr-${k}`} label={label} error={errors[k]} full={k === "jobName"}>
+      <input
+        id={`wr-${k}`}
+        value={f[k]}
+        maxLength={maxLength}
+        aria-invalid={Boolean(errors[k])}
+        onChange={(e) => {
+          const { value } = e.target;
+          setF((x) => ({ ...x, [k]: value }));
+          clear(k);
+        }}
+        {...more}
+      />
+    </Field>
+  );
   return (
     <div className="intake-layout">
-      <form className="intake-card" noValidate onSubmit={submit} aria-label="Named workers">
+      <form
+        className="intake-card"
+        noValidate
+        aria-label="Named workers"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
         <fieldset className="intake-section">
           <legend>
             <span className="intake-step">01</span>Associates
@@ -504,35 +557,37 @@ function WorkerRequestForm({ onCancel }: { onCancel: () => void }) {
                 id="wr-associates"
                 type="search"
                 value={query}
-                placeholder="Search by name or ID..."
+                maxLength={100}
+                placeholder="Search by name..."
                 onChange={(e) => setQuery(e.target.value)}
                 aria-describedby={errors["associates"] ? "wr-associates-error" : undefined}
               />
             </label>
             <div className="picker-list" role="group" aria-label="Associates">
-              {matches.slice(0, 60).map((p) => (
-                <label key={p.id} className={ids.includes(p.id) ? "checked" : ""}>
-                  <input
-                    type="checkbox"
-                    checked={ids.includes(p.id)}
-                    onChange={() => toggle(p.id)}
-                  />
-                  <span>
-                    <strong>{p.name}</strong>
-                    <small>
-                      {p.id} · {p.position} · {p.shift}
-                      {p.status !== "Active" ? " · Past talent" : ""}
-                    </small>
-                  </span>
-                  {ids.includes(p.id) && <Check size={15} />}
-                </label>
-              ))}
-              {matches.length === 0 && <p className="picker-empty">No associates match.</p>}
-              {matches.length > 60 && (
-                <p className="picker-empty">
-                  Showing 60 of {matches.length}. Search to narrow the list.
-                </p>
-              )}
+              <Loaded query={people}>
+                {(all) => (
+                  <>
+                    {matches.map((p) => (
+                      <label key={p.id} className={has(p.id) ? "checked" : ""}>
+                        <input type="checkbox" checked={has(p.id)} onChange={() => toggle(p)} />
+                        <span>
+                          <strong>{p.name}</strong>
+                          <small>{about(p)}</small>
+                        </span>
+                        {has(p.id) && <Check size={15} />}
+                      </label>
+                    ))}
+                    {matches.length === 0 && (
+                      <p className="picker-empty">No associates match. You can add a name below.</p>
+                    )}
+                    {all.length >= ASSOCIATE_LIMIT && (
+                      <p className="picker-empty">
+                        Showing the first {ASSOCIATE_LIMIT}. Search to narrow the list.
+                      </p>
+                    )}
+                  </>
+                )}
+              </Loaded>
             </div>
             {errors["associates"] && (
               <small className="field-error" id="wr-associates-error">
@@ -541,89 +596,110 @@ function WorkerRequestForm({ onCancel }: { onCancel: () => void }) {
               </small>
             )}
           </div>
+          <div className="intake-grid" style={{ marginTop: 16 }}>
+            <Field
+              id="wr-typed"
+              label="Someone not in this list"
+              error={errors["typed"]}
+              hint="YES will match this name to their record."
+            >
+              <input
+                id="wr-typed"
+                value={typed}
+                maxLength={100}
+                placeholder="First and last name"
+                autoComplete="off"
+                onChange={(e) => {
+                  setTyped(e.target.value);
+                  clear("typed");
+                }}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter") return;
+                  e.preventDefault();
+                  addTyped();
+                }}
+              />
+            </Field>
+            <div className="intake-field">
+              <span className="intake-label" aria-hidden="true">
+                &nbsp;
+              </span>
+              <Button type="button" onClick={addTyped} disabled={!typed.trim()}>
+                Add name
+              </Button>
+            </div>
+          </div>
         </fieldset>
         <fieldset className="intake-section">
           <legend>
             <span className="intake-step">02</span>Request
           </legend>
           <div className="intake-grid">
-            <div className="intake-field full">
-              <span className="intake-label" id="wr-type-label">
-                Request type
-              </span>
-              <div className="segmented" role="radiogroup" aria-labelledby="wr-type-label">
-                {[
-                  ["general_request", "General Request"],
-                  ["specific_order", "Specific Job Order"],
-                ].map(([v, label]) => (
-                  <label key={v} className={requestType === v ? "checked" : ""}>
-                    <input
-                      type="radio"
-                      name="request-type"
-                      value={v}
-                      checked={requestType === v}
-                      onChange={() => setRequestType(v!)}
-                    />
-                    {label}
-                  </label>
-                ))}
-              </div>
-            </div>
-            {requestType === "specific_order" && (
-              <Field id="wr-orderId" label="Job order" error={errors["orderId"]} full>
+            <Segmented
+              id="wr-type"
+              label="Request type"
+              full
+              value={subtype}
+              options={[
+                ["general_request", "General Request"],
+                ["specific_order", "Specific Job Order"],
+              ]}
+              onChange={(v) =>
+                setSubtype(v === "specific_order" ? "specific_order" : "general_request")
+              }
+            />
+            {forJob && choosing && (
+              <Field
+                id="wr-job"
+                label="Job order"
+                required
+                error={errors["job"]}
+                hint={
+                  orders.error?.message ??
+                  ((orders.data?.total ?? 0) > (orders.data?.items.length ?? 0)
+                    ? "Showing the newest orders. For an older one, choose Other and enter its number."
+                    : undefined)
+                }
+                full
+              >
                 <select
-                  id="wr-orderId"
-                  value={orderId}
+                  id="wr-job"
+                  value={job}
+                  aria-invalid={Boolean(errors["job"])}
                   onChange={(e) => {
-                    setOrderId(e.target.value);
-                    setErrors((x) => ({ ...x, orderId: "" }));
+                    setJob(e.target.value);
+                    clear("job");
                   }}
                 >
-                  <option value="" disabled>
-                    -- Select a Job Order --
+                  <option value="">
+                    {orders.isPending ? "Loading orders..." : "Select a job order..."}
                   </option>
-                  {openOrders.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.title} ({jobNo(o.id)} - {o.status})
+                  {orders.data?.items.map((o) => (
+                    <option key={o.key} value={o.key}>
+                      {[o.title, o.key, o.site?.name].filter(Boolean).join(" · ")}
                     </option>
                   ))}
-                  <option value="__other">Other (specify below)</option>
+                  <option value={OTHER_JOB}>Other (specify below)</option>
                 </select>
               </Field>
             )}
-            {requestType === "specific_order" && orderId === "__other" && (
-              <Field id="wr-other" label="Specify job order / project" full>
-                <input
-                  id="wr-other"
-                  value={otherName}
-                  placeholder="e.g. Machine Operators - Night Shift"
-                  onChange={(e) => setOtherName(e.target.value)}
-                />
-              </Field>
-            )}
-            <Field id="wr-start" label="Preferred start date">
-              <input
-                id="wr-start"
-                type="date"
-                value={start}
-                onChange={(e) => setStart(e.target.value)}
-              />
-            </Field>
-            <Field id="wr-shift" label="Shift preference">
-              <input
-                id="wr-shift"
-                value={shift}
-                placeholder="e.g., Day, Swing, 6am-2pm, Flexible"
-                onChange={(e) => setShift(e.target.value)}
-              />
-            </Field>
-            <Field id="wr-notes" label="Additional notes" full>
+            {forJob &&
+              other &&
+              input("jobName", "Specify job order / project", 200, {
+                placeholder: "e.g. Machine Operators - Night Shift",
+              })}
+            {input("startDate", "Preferred start date", 10, { type: "date" })}
+            {input("shift", "Shift preference", 100, {
+              placeholder: "e.g., Day, Swing, 6am-2pm, Flexible",
+            })}
+            <Field id="wr-message" label="Additional notes" full>
               <textarea
-                id="wr-notes"
+                id="wr-message"
                 rows={3}
-                value={notes}
+                maxLength={2000}
+                value={f.message}
                 placeholder="Any special requirements or context..."
-                onChange={(e) => setNotes(e.target.value)}
+                onChange={(e) => setF((x) => ({ ...x, message: e.target.value }))}
               />
             </Field>
           </div>
@@ -633,73 +709,32 @@ function WorkerRequestForm({ onCancel }: { onCancel: () => void }) {
             <span className="intake-step">03</span>Contact
           </legend>
           <div className="intake-grid">
-            <Field id="wr-first" label="Contact first name">
-              <input
-                id="wr-first"
-                value={first}
-                placeholder="First name"
-                autoComplete="given-name"
-                onChange={(e) => setFirst(e.target.value)}
-              />
-            </Field>
-            <Field id="wr-last" label="Contact last name">
-              <input
-                id="wr-last"
-                value={last}
-                placeholder="Last name"
-                autoComplete="family-name"
-                onChange={(e) => setLast(e.target.value)}
-              />
-            </Field>
-            <Field id="wr-phone" label="Contact phone (optional)">
-              <input
-                id="wr-phone"
-                type="tel"
-                value={phone}
-                placeholder="555-010-0100"
-                autoComplete="tel"
-                onChange={(e) => setPhone(e.target.value)}
-              />
-            </Field>
+            {input("contactName", "Contact name", 100, { autoComplete: "name" })}
+            {input("contactPhone", "Contact phone (optional)", 40, {
+              type: "tel",
+              placeholder: "555-010-0100",
+              autoComplete: "tel",
+            })}
           </div>
         </fieldset>
-        {problem && (
-          <p className="form-error intake-problem" role="alert">
-            <TriangleAlert size={15} />
-            {problem}
-          </p>
-        )}
-        <div className="intake-actions">
-          <small>Demo only: the request is added to your requests and no email is sent.</small>
-          <div>
-            <Button type="button" onClick={onCancel}>
-              Cancel
-            </Button>
-            <Button primary type="submit" disabled={busy}>
-              <Send size={15} />
-              {busy ? "Submitting..." : "Submit Request"}
-            </Button>
-          </div>
-        </div>
+        <FormEnd problem={sending.problem} pending={sending.pending} onCancel={onCancel} />
       </form>
       <aside className="intake-aside" aria-label="About this request">
         <section className="intake-panel">
-          <h3>Selected associates · {selected.length}</h3>
-          {selected.length ? (
+          <h3>Selected associates · {picked.length}</h3>
+          {picked.length ? (
             <ul className="chip-list">
-              {selected.map((p) => (
-                <li key={p.id}>
+              {picked.map((p) => (
+                <li key={p.associateId ?? p.name}>
                   <span>
                     <strong>{p.name}</strong>
-                    <small>
-                      {p.id} · {p.shift}
-                    </small>
+                    <small>{p.about}</small>
                   </span>
                   <button
                     type="button"
                     className="icon-button"
                     aria-label={`Remove ${p.name}`}
-                    onClick={() => toggle(p.id)}
+                    onClick={() => setPicked((x) => x.filter((y) => y !== p))}
                   >
                     <X size={14} />
                   </button>
@@ -707,7 +742,7 @@ function WorkerRequestForm({ onCancel }: { onCancel: () => void }) {
               ))}
             </ul>
           ) : (
-            <p>Tick the associates you would like back. Past talent is included.</p>
+            <p>Tick the associates you would like back. Past associates are included.</p>
           )}
         </section>
         <NextSteps>Your YES team checks who is available and records each answer.</NextSteps>
@@ -719,23 +754,19 @@ function WorkerRequestForm({ onCancel }: { onCancel: () => void }) {
 
 /** `/portal/requests/new`: choose what you need, then fill in that form on the same page. */
 export function NewRequestPage() {
-  const demo = useDemo();
   const search = useSearch();
   const navigate = useNavigate();
-  const view = useLocationView();
-  const user = sessionUser(demo.client);
-  const kinds = sendableKinds(user);
-  const held = Boolean(
-    view.selected &&
-    demo.db.locations.some((l) => l.name === view.selected && (l.hold || !l.owner)),
-  );
-  const canOrder = can(user, "write", { preview: demo.preview });
-  // Orders carry their own hold check; every other type needs a notification owner for the site.
-  const types = REQUEST_TYPES.filter(
-    (t) => kinds.includes(t.kind) && (t.id === "order" ? canOrder : !held),
-  );
+  const { previewing, access } = useRequestUser();
+  const orderAccess = useOrderUser().access;
+  const { keep } = useOrderSites();
+  const allowed: Record<RequestType, boolean> = {
+    question: access.question,
+    order: orderAccess.create,
+    associate: access.associate,
+    workers: access.worker,
+  };
+  const types = REQUEST_TYPES.filter((t) => allowed[t.id]);
   const type = types.find((t) => t.id === search.type)?.id ?? null;
-  const keep = view.selected ? { location: view.selected } : {};
   const back = () => navigate({ to: "/portal/requests", search: keep });
   const choose = (id: RequestType) =>
     navigate({ to: ".", search: (prev) => ({ ...prev, type: id }) });
@@ -758,9 +789,9 @@ export function NewRequestPage() {
         title="New request"
         subtitle="Choose what you need. Your YES team replies in Requests & Questions."
       />
-      {demo.preview ? (
-        <Empty text="Requests can't be submitted in read-only preview." />
-      ) : types.length === 0 && !held ? (
+      {previewing ? (
+        <RequestPreviewNotice />
+      ) : types.length === 0 ? (
         <Empty text="Your access does not include any request types. Ask your company administrator." />
       ) : (
         <>
@@ -788,11 +819,6 @@ export function NewRequestPage() {
               </button>
             ))}
           </div>
-          {held && (
-            <p className="form-status" role="status">
-              {QUESTION_HELD}
-            </p>
-          )}
           {type === "question" && (
             <div className="intake-layout">
               <section className="intake-card intake-card-padded" aria-label="Ask a question">

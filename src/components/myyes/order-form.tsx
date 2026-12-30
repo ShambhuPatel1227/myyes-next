@@ -14,6 +14,7 @@ import {
 import { orderOptions, ordersKey, submitOrder } from "@/api/orders";
 import { orderTypes } from "@/api/orders-mock";
 import { ApiError } from "@/api/platform";
+import { orderReplacement, requestOptions, requestsKey } from "@/api/requests";
 import {
   businessToday,
   emptyOrderForm,
@@ -26,6 +27,7 @@ import {
   type OrderFormErrors,
   type OrderFormFields,
 } from "@/domain/order-form";
+import { requestKey } from "@/domain/request-contract";
 import { Link, useNavigate, useSearch } from "@/lib/navigation";
 import { useDemo, type OrderTemplate } from "./context";
 import { Button, Empty, PageHeading } from "./primitives";
@@ -93,12 +95,15 @@ export function Field({
 export function OrderForm({
   initial = emptyOrderForm,
   source,
+  replacing,
   onCancel,
   guardKeys = [],
 }: {
   initial?: OrderFormFields;
   /** Where the prefill came from, e.g. "template Packers". */
   source?: string | undefined;
+  /** The request this order replaces someone for, and its site. */
+  replacing?: { key: string; siteId: number | null } | undefined;
   onCancel: () => void;
   guardKeys?: string[];
 }) {
@@ -109,7 +114,7 @@ export function OrderForm({
   const { query: siteQuery, sites, selected } = useOrderSites();
   const [start, setStart] = useState(initial);
   const [f, setF] = useState(initial);
-  const [picked, setPicked] = useState<number | null>(null);
+  const [picked, setPicked] = useState<number | null>(replacing?.siteId ?? null);
   const [errors, setErrors] = useState<OrderFormErrors>({});
   const [problem, setProblem] = useState("");
   const [saveTemplate, setSaveTemplate] = useState(false);
@@ -119,10 +124,14 @@ export function OrderForm({
   const site =
     sites.find((s) => s.id === picked) ?? selected ?? (sites.length === 1 ? sites[0]! : null);
   const send = useMutation({
-    mutationFn: (body: ReturnType<typeof orderBody>) => submitOrder(body, key.current),
+    mutationFn: (body: ReturnType<typeof orderBody>) =>
+      replacing ? orderReplacement(replacing.key, body) : submitOrder(body, key.current),
     onSuccess: (order) => {
       cache.setQueryData(orderOptions(email, order.key).queryKey, order);
       void cache.invalidateQueries({ queryKey: ordersKey(email) });
+      // Read again when next opened: reading it now would take this confirmation away.
+      if (replacing)
+        void cache.invalidateQueries({ queryKey: requestsKey(email), refetchType: "none" });
       if (saveTemplate)
         demo.setUi((u) => ({
           ...u,
@@ -330,6 +339,13 @@ export function OrderForm({
             Prefilled from {source}. Review every field before you submit.
           </p>
         )}
+        {replacing && (
+          <p className="intake-note">
+            <ClipboardList size={16} />
+            This order replaces the associate in {replacing.key}. Like any other order, it creates
+            its job order in Avionté right away when nothing is missing.
+          </p>
+        )}
         <fieldset className="intake-section">
           <legend>
             <span className="intake-step">01</span>Position
@@ -340,7 +356,7 @@ export function OrderForm({
                 id="order-site"
                 value={site?.id ?? ""}
                 required
-                disabled={!siteQuery.isSuccess}
+                disabled={!siteQuery.isSuccess || Boolean(replacing?.siteId)}
                 aria-invalid={Boolean(errors.site)}
                 aria-describedby={errors.site ? "order-site-error" : undefined}
                 onChange={(e) => {
@@ -511,8 +527,8 @@ export function OrderForm({
               Your YES branch gets the order right away.
             </li>
             <li>
-              <span className="intake-step">02</span>If every Avionté value is already saved, the job
-              order is created. YES finishes anything still missing.
+              <span className="intake-step">02</span>If every Avionté value is already saved, the
+              job order is created. YES finishes anything still missing.
             </li>
             <li>
               <span className="intake-step">03</span>
@@ -543,6 +559,13 @@ export function NewOrderPage() {
   });
   const request = earlier.data?.request;
   const replacing = search.replacement_for;
+  const replacedKey = requestKey(replacing);
+  const replaced = useQuery({
+    ...requestOptions(email, replacedKey ?? ""),
+    enabled: replacedKey !== null && access.create,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+  });
   const initial = useMemo(
     () => ({
       ...(template ? templateFields(template) : request ? fromRequest(request) : emptyOrderForm),
@@ -557,7 +580,12 @@ export function NewOrderPage() {
       : undefined;
   const form = (
     <OrderForm
-      key={source ?? "new"}
+      key={replacedKey ?? source ?? "new"}
+      replacing={
+        replacedKey && replaced.data
+          ? { key: replacedKey, siteId: replaced.data.site?.id ?? null }
+          : undefined
+      }
       initial={initial}
       source={source}
       onCancel={() => navigate({ to: "/portal/orders", search: keep })}
@@ -573,7 +601,23 @@ export function NewOrderPage() {
         title="Submit new order"
         subtitle="Tell your YES branch who you need and when. It takes about two minutes."
       />
-      {duplicate && !template && access.create ? (
+      {replacedKey && access.create ? (
+        <Loaded query={replaced}>
+          {(r) =>
+            r.canReplace ? (
+              form
+            ) : (
+              <Empty
+                text={
+                  r.replacementOrder
+                    ? `${r.key} already has a replacement order: ${r.replacementOrder}.`
+                    : `${r.key} cannot have a replacement order.`
+                }
+              />
+            )
+          }
+        </Loaded>
+      ) : duplicate && !template && access.create ? (
         <Loaded query={earlier}>{() => form}</Loaded>
       ) : (
         form

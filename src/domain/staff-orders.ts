@@ -238,7 +238,7 @@ export function staffOrderQuery(query: StaffOrderQuery) {
   return `?${params}`;
 }
 
-/** `ORD-12` is an order on the platform. AR, WR and Q numbers are still sample data. */
+/** `ORD-12` is an order on the platform. For AR, WR and Q numbers see `requestKey`. */
 export function orderRequestId(key: string): number | null {
   const found = /^ORD-([1-9]\d{0,9})$/i.exec(key.trim());
   const number = Number(found?.[1]);
@@ -246,8 +246,8 @@ export function orderRequestId(key: string): number | null {
 }
 
 /**
- * Which list an address asks for. Other request types have no API yet, so links that use the sample
- * list's own filters (the dashboard counts, notifications) keep opening that list.
+ * Which list an address asks for. `requests` is the sample list. Links that use the sample
+ * list's own filters (the dashboard counts, notifications) keep opening the sample list.
  */
 export function workspaceQueue(
   address: { queue?: string | undefined } & {

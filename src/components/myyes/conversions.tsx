@@ -161,28 +161,16 @@ export function ConversionWatchlist() {
                     </span>
                   </td>
                   <td className="watch-action">
-                    {r.pending ? (
-                      can(demo.client, "requests") ? (
-                        <Link
-                          className="text-link"
-                          to="/portal/requests"
-                          search={{ ticket: r.pending.id }}
-                        >
-                          {r.pending.id} is with YES
-                        </Link>
-                      ) : (
-                        `${r.pending.id} is with YES`
-                      )
-                    ) : (
-                      canWrite && (
-                        <Button
-                          onClick={() => setAsking(r)}
-                          aria-label={`Request conversion to hire for ${r.associate.name}`}
-                        >
-                          Request conversion to hire
-                        </Button>
-                      )
-                    )}
+                    {r.pending
+                      ? `${r.pending.id} is with YES`
+                      : canWrite && (
+                          <Button
+                            onClick={() => setAsking(r)}
+                            aria-label={`Request conversion to hire for ${r.associate.name}`}
+                          >
+                            Request conversion to hire
+                          </Button>
+                        )}
                   </td>
                 </tr>
               ))}
