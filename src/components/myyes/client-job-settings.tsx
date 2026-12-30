@@ -131,7 +131,7 @@ function Form({ saved, email }: { saved: JobSettingsRecord; email: string }) {
   const { staff } = useDemo();
   const cache = useQueryClient();
   const edit = can(staff, "manage-clients");
-  // These two decide whose data a client sees, so the platform takes them only from an admin.
+  // These keys decide whose data a client sees, so the platform takes them only from an admin.
   const admin = edit && staff?.permissions?.includes("client_setup.admin") === true;
   /** The version the entries are based on. */
   const [base, setBase] = useState(saved);
@@ -272,6 +272,55 @@ function Form({ saved, email }: { saved: JobSettingsRecord; email: string }) {
           <p className="muted">Only a client setup admin can change the company IDs.</p>
         )}
       </Card>
+
+      {base.headcount && (
+        <Card title="Headcount">
+          <div className="table-scroll">
+            <table className="job-settings-table">
+              <thead>
+                <tr>
+                  <th>Setting</th>
+                  <th>Value</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Billed hours until hiring is free</td>
+                  {cell("conversionHours", "Billed hours until hiring is free", {
+                    numeric: true,
+                    max: 5,
+                  })}
+                </tr>
+                <tr>
+                  <td>TimeRack ID in Headcount</td>
+                  <td>
+                    <select
+                      aria-label="TimeRack ID in Headcount"
+                      disabled={off}
+                      value={form.values["showTimerackId"] ?? ""}
+                      onChange={(e) => change("showTimerackId", e.target.value)}
+                    >
+                      <option value="">Hidden</option>
+                      <option value="yes">Shown</option>
+                    </select>
+                  </td>
+                </tr>
+                <tr>
+                  <td>TimeRack client key for VMS IDs</td>
+                  {cell("vmsClientKey", "TimeRack client key for VMS IDs", {
+                    max: 50,
+                    disabled: off || !admin,
+                  })}
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p className="muted">
+            Leave the hours empty when the contract has no free conversion: the watchlist is then
+            off. VMS IDs show only with a key and a recent TimeRack file.
+          </p>
+        </Card>
+      )}
 
       <Card title="Job order defaults">
         <div className="table-scroll">

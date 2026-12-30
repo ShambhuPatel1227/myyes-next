@@ -10,6 +10,7 @@ import { dueText } from "@/domain/response-time";
 import {
   clientStatus,
   isClosed,
+  leavingFacts,
   OUTCOMES,
   REQUEST_PAGE_SIZE,
   REQUEST_VIEWS,
@@ -290,12 +291,15 @@ function Detail({ r, email }: { r: Request; email: string }) {
             <dl>
               {[
                 ...(r.type === "associate"
-                  ? [["Associate", r.people.map((p) => p.name).join(", ")] as [string, string]]
+                  ? r.people.map(
+                      (p) =>
+                        ["Associate", [p.name, ...leavingFacts(p)].join(" · ")] as [string, string],
+                    )
                   : []),
                 ...shownDetails(r),
                 ["Message", r.message || "No details were added."] as [string, string],
-              ].map(([label, value]) => (
-                <div key={label}>
+              ].map(([label, value], i) => (
+                <div key={i}>
                   <dt>{label}</dt>
                   <dd>{value}</dd>
                 </div>

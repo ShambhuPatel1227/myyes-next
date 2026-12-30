@@ -79,3 +79,9 @@ export const recordOutcome = (
   personId: number,
   body: { outcome: PersonOutcome; message: string; associateId?: number },
 ) => change(r, `/people/${personId}/outcome`, body);
+export const completeTask = (r: Based, task: string, done: boolean) =>
+  change(r, "/tasks", { task, done });
+export const approveHeadcount = (r: Based, stopPostings: boolean) =>
+  change(r, "/headcount/approve", { stopPostings });
+/** Checks, or sends, the new number in Avionté and then closes the request. */
+export const applyHeadcount = (r: Based) => change(r, "/headcount/apply");

@@ -96,6 +96,20 @@
       ]
     },
     {
+      "code": "headcount_pay",
+      "audience": "client",
+      "live": true,
+      "permissions": [
+        {
+          "code": "headcount_pay.view",
+          "uiKeys": [
+            "headcount-pay"
+          ],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
       "code": "associate_requests",
       "audience": "client",
       "live": true,

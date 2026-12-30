@@ -73,5 +73,14 @@ export const replyToOrder = (key: string, message: string) =>
   );
 export const askAboutOrder = (key: string, message: string) =>
   api("clientadmin", path(key, "/questions"), { method: "POST", body: { message } });
+/** `shift` is asked only for a job entered in Avionté, which does not say it. */
+export const setKeepFilled = (key: string, isOn: boolean, shift?: string) =>
+  read(
+    orderDetail,
+    api("clientadmin", path(key, "/keep-filled"), {
+      method: "PUT",
+      body: { isOn, ...(shift ? { shift } : {}) },
+    }),
+  );
 export const exportOrders = (query: Pick<OrderQuery, "siteId" | "sort">) =>
   apiFile("clientadmin", `/orders/export${orderQuery(query)}`);

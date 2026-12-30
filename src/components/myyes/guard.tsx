@@ -58,11 +58,13 @@ export function AreaLayout({ admin = false, children }: { admin?: boolean; child
   const action =
     path === "/portal/orders/new"
       ? "new-order"
-      : path.endsWith("/release")
-        ? "release"
-        : path === "/portal/requests/new"
-          ? "new-request"
-          : null;
+      : path === "/portal/headcount/release"
+        ? "associate-request"
+        : path.endsWith("/release")
+          ? "release"
+          : path === "/portal/requests/new"
+            ? "new-request"
+            : null;
   const allowed =
     publicPage ||
     Boolean(

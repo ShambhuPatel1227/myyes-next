@@ -50,7 +50,7 @@ const page = { total: count, page: id, pageSize: id };
 export const staffOrderPage = z.object({ items: z.array(staffOrder), ...page });
 
 export const staffOrderDetail = orderDetail
-  .omit({ needsReply: true, activity: true, lastUpdated: true })
+  .omit({ needsReply: true, activity: true, changes: true, lastUpdated: true })
   .extend({
     id,
     version: id,

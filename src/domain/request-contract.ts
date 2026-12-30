@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { can, type User } from "./myyes";
+import { CHANGE_REASONS, RELEASE_REASONS } from "./order-changes";
 import { PRIORITIES } from "./staff-orders";
 
 /** Requests & Questions as the platform API returns them (`/requests`, `/staff/requests`). */
@@ -86,6 +87,23 @@ const person = z.object({
   name: text,
   outcome: z.enum(OUTCOME_CODES).nullable(),
   result: text.nullable(),
+  /** The release answers. Null on other requests. */
+  lastDay: when.default(null),
+  reason: when.default(null),
+  eligibleForRehire: z.boolean().nullable().default(null),
+  /** The assignment this is about, when one was chosen. */
+  placement: z
+    .object({
+      id,
+      position: text,
+      site: text.nullable(),
+      startDate: when,
+      endDate: when,
+      isActive: z.boolean(),
+      orderKey: text.nullable(),
+    })
+    .nullable()
+    .default(null),
 });
 export type RequestPerson = z.infer<typeof person>;
 /** Whether everyone has a final result, and whether some of them are not coming. */
@@ -94,7 +112,7 @@ export const settled = (people: Pick<RequestPerson, "outcome">[]) => ({
   openPlaces: people.some((p) => p.outcome !== "confirmed_assignment"),
 });
 
-const summary = z.object({
+export const requestSummary = z.object({
   key: z.string().regex(/^(Q|AR|WR)-\d+$/),
   type: z.enum(REQUEST_TYPES),
   subtype: text.nullable(),
@@ -113,9 +131,9 @@ const summary = z.object({
   reopenedAt: when,
   needsReply: z.boolean(),
 });
-export type RequestSummary = z.infer<typeof summary>;
+export type RequestSummary = z.infer<typeof requestSummary>;
 const page = { total: count, page: id, pageSize: id };
-export const requestPage = z.object({ items: z.array(summary), ...page });
+export const requestPage = z.object({ items: z.array(requestSummary), ...page });
 
 const event = z.object({
   at: text,
@@ -129,7 +147,7 @@ const content = {
   details: z.record(text, z.unknown()),
   people: z.array(person),
 };
-export const requestDetail = summary.extend({
+export const requestDetail = requestSummary.extend({
   ...content,
   canReply: z.boolean(),
   canReplace: z.boolean(),
@@ -141,6 +159,7 @@ export const associateList = z.array(
   z.object({
     id,
     name: text,
+    position: text.default(""),
     status: z.enum(["placed", "started", "ended"]),
     startDate: when,
     endDate: when,
@@ -152,6 +171,35 @@ export type AssociateChoice = z.infer<typeof associateList>[number];
 /** The most people one answer of `/requests/associates` holds. */
 export const ASSOCIATE_LIMIT = 200;
 
+/** People who worked here before (`/requests/past-workers`). Ratings only for who may see them. */
+export const pastWorkerPage = z.object({
+  items: z.array(
+    z.object({
+      associateId: id,
+      name: text,
+      position: text,
+      site: named.nullable(),
+      endDate: text,
+      rating: z.number().nullable(),
+      tier: text.nullable(),
+      eligibleForRehire: z.boolean().nullable(),
+      onAssignment: z.boolean(),
+    }),
+  ),
+  ...page,
+  canSeeRatings: z.boolean(),
+});
+export type PastWorker = z.infer<typeof pastWorkerPage>["items"][number];
+
+/** The steps staff finish before a release or a headcount change can be closed. */
+export const TASKS: Record<string, string> = {
+  contact_associates: "Contact the associates",
+  end_assignments: "End the assignments in Avionté",
+  confirm_replacement: "Review the replacement order",
+  lower_positions: "Lower the positions in Avionté",
+  stop_postings: "Stop the job postings",
+};
+
 const staff = {
   version: id,
   priority: z.enum(PRIORITIES),
@@ -159,7 +207,7 @@ const staff = {
   client: named,
   assignee: named.nullable(),
 };
-const staffSummary = summary.extend(staff);
+const staffSummary = requestSummary.extend(staff);
 export type StaffRequest = z.infer<typeof staffSummary>;
 export const staffRequestPage = z.object({ items: z.array(staffSummary), ...page });
 export const CORRECTIONS = { subject: "Subject", message: "Message", shift: "Shift" } as const;
@@ -171,6 +219,20 @@ export const staffRequestDetail = staffSummary.extend({
   original: z.partialRecord(correction, text),
   requester: z.object({ name: text.nullable(), email: text.nullable() }),
   correctable: z.array(correction),
+  tasks: z.array(z.object({ task: text, doneAt: when, by: text.nullable() })).default([]),
+  /** Null for anything but a headcount change. */
+  headcountChange: z
+    .object({
+      from: count,
+      to: count,
+      stopPostings: z.boolean(),
+      approvedAt: when,
+      appliedAt: when,
+    })
+    .nullable()
+    .default(null),
+  /** Whether approving also changes the number in Avionté, or staff do that by hand. */
+  updatesAvionte: z.boolean().default(false),
   /** What this person may do now. The platform checks each action again. */
   actions: z.array(text),
   activity: z.array(event.extend({ isPublic: z.boolean() })),
@@ -270,14 +332,7 @@ export const ASSOCIATE_SUBTYPES: Record<string, { label: string; answers: Answer
         key: "reason",
         label: "Reason",
         kind: "choice",
-        options: [
-          ["performance", "Performance"],
-          ["attendance", "Attendance"],
-          ["safety", "Safety Violation"],
-          ["no_longer_needed", "No Longer Needed"],
-          ["project_complete", "Project Complete"],
-          ["other", "Other"],
-        ],
+        options: RELEASE_REASONS,
       },
       { key: "eligibleForRehire", label: "Eligible for rehire?", kind: "yes_no" },
     ],
@@ -374,6 +429,30 @@ export function associateAnswers(subtype: string, values: Record<string, string>
 
 /* Showing a request. */
 
+/** Answers that come from the order page and the release page instead of this form. */
+const ORDER_ANSWERS: Record<string, Answer[]> = {
+  headcount_change: [
+    effective("Effective date"),
+    { key: "reason", label: "Reason", kind: "choice", options: CHANGE_REASONS },
+    { key: "stopPostings", label: "Stop job postings", kind: "yes_no" },
+  ],
+  removal_request: [
+    { key: "replace", label: "Replace them", kind: "yes_no" },
+    { key: "replacements", label: "Replacements wanted", kind: "count" },
+    { key: "neededBy", label: "Replacements needed by", kind: "day" },
+  ],
+};
+/** What was answered about one person who is leaving. */
+export const leavingFacts = (p: RequestPerson) =>
+  [
+    p.placement &&
+      [p.placement.position, p.placement.site, p.placement.orderKey].filter(Boolean).join(", "),
+    p.lastDay && `Last day ${day(p.lastDay)}`,
+    RELEASE_REASONS.find(([code]) => code === p.reason)?.[1],
+    p.eligibleForRehire !== null &&
+      (p.eligibleForRehire ? "Eligible for rehire" : "Not eligible for rehire"),
+  ].filter((fact): fact is string => Boolean(fact));
+
 const WORKER_ANSWERS: Record<string, string> = {
   jobName: "Job",
   startDate: "Preferred start date",
@@ -388,6 +467,7 @@ export function subtypeLabel({
 }: Pick<RequestSummary, "type" | "subtype" | "category">) {
   if (type === "question") return category ?? "General";
   if (type === "worker") return subtype === "specific_order" ? "For one job" : "General request";
+  if (subtype === "headcount_change") return "Headcount change";
   return ASSOCIATE_SUBTYPES[subtype ?? ""]?.label ?? "Other";
 }
 const day = (value: string) =>
@@ -402,7 +482,10 @@ export function shownDetails({
   subtype,
   details,
 }: Pick<RequestDetail, "subtype" | "details">): [string, string][] {
-  const answers = ASSOCIATE_SUBTYPES[subtype ?? ""]?.answers ?? [];
+  const answers = [
+    ...(ASSOCIATE_SUBTYPES[subtype ?? ""]?.answers ?? []),
+    ...(ORDER_ANSWERS[subtype ?? ""] ?? []),
+  ];
   const known = [...answers.map((a) => a.key), ...Object.keys(WORKER_ANSWERS)];
   const place = (key: string) => (known.includes(key) ? known.indexOf(key) : known.length);
   return Object.entries(details)
@@ -436,6 +519,9 @@ const EVENTS: Record<string, string> = {
   corrected: "Corrected",
   person_updated: "Result for a worker",
   replacement_ordered: "Replacement ordered",
+  task_done: "Step finished",
+  task_reopened: "Step opened again",
+  headcount_approved: "Headcount approved",
 };
 export const requestEvent = (type: string) => EVENTS[type] ?? type.replaceAll("_", " ");
 const MESSAGES = [
@@ -484,7 +570,7 @@ export interface StaffRequestQuery {
   search?: string | undefined;
   page: number;
 }
-export function requestQuery(query: RequestQuery | StaffRequestQuery) {
+export function requestQuery(query: object) {
   const params = new URLSearchParams({ pageSize: String(REQUEST_PAGE_SIZE) });
   for (const [key, value] of Object.entries(query)) if (value) params.set(key, String(value));
   return `?${params}`;

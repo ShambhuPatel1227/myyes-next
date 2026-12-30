@@ -24,6 +24,7 @@ import {
 import {
   CORRECTIONS,
   isClosed,
+  leavingFacts,
   OUTCOMES,
   requestEvent,
   settled,
@@ -45,6 +46,7 @@ import { useDemo } from "./context";
 import { Menu, PriorityChip } from "./orders-shared";
 import { Badge, Button, Modal } from "./primitives";
 import { Problem, sentence } from "./staff-orders";
+import { Checklist, HeadcountApproval } from "./staff-request-work";
 import { RequestDue, StaffRequestStatus } from "./staff-requests";
 import { Loaded } from "./use-orders";
 
@@ -119,6 +121,7 @@ function Detail({ r, email }: { r: StaffRequestDetail; email: string }) {
   const part = { r, email, busy: change.isPending, act };
   const people = settled(r.people);
   const waiting = r.type === "worker" && !people.all;
+  const unfinished = r.tasks.some((t) => t.doneAt === null);
   return (
     <article className="order-detail full" aria-label={`Request ${r.key}`}>
       <header className="order-head">
@@ -219,15 +222,19 @@ function Detail({ r, email }: { r: StaffRequestDetail; email: string }) {
                   ? "YES asked the client for information. You can continue once they answer."
                   : waiting
                     ? "Record a final result for each person, then finish the request."
-                    : r.type === "question"
-                      ? "Answer the client. The answer closes the question."
-                      : "Do the work, then finish the request with a message for the client."}
+                    : r.headcountChange
+                      ? "Approve the new number, or decline it with a reason for the client."
+                      : unfinished
+                        ? "Finish the checklist, then finish the request with a message for the client."
+                        : r.type === "question"
+                          ? "Answer the client. The answer closes the question."
+                          : "Do the work, then finish the request with a message for the client."}
             </p>
             {may("close") && (
               <div className="form-actions">
                 <Button
                   primary
-                  disabled={change.isPending || waiting}
+                  disabled={change.isPending || waiting || unfinished}
                   onClick={() => open({ kind: "close" })}
                 >
                   {r.type === "question" ? "Answer and close" : "Finish request"}
@@ -235,7 +242,9 @@ function Detail({ r, email }: { r: StaffRequestDetail; email: string }) {
               </div>
             )}
           </section>
-          {r.type !== "question" && (
+          <HeadcountApproval key={`${r.key}-${r.version}`} {...part} />
+          <Checklist {...part} />
+          {r.type !== "question" && r.people.length > 0 && (
             <section className="order-card" aria-label="People">
               <h3>{r.type === "worker" ? "Requested workers" : "Associate"}</h3>
               <dl className="request-grid">
@@ -246,7 +255,7 @@ function Detail({ r, email }: { r: StaffRequestDetail; email: string }) {
                     </dt>
                     <dd>
                       {p.outcome && OUTCOMES[p.outcome]}
-                      {p.result && ` · ${p.result}`}{" "}
+                      {p.result && ` · ${p.result}`} {leavingFacts(p).join(" · ")}{" "}
                       {may("record_outcome") && (
                         <button
                           type="button"

@@ -4,11 +4,18 @@ import { orderDetail } from "@/domain/client-orders";
 import type { orderBody } from "@/domain/order-form";
 import {
   associateList,
+  pastWorkerPage,
   requestDetail,
   requestPage,
   requestQuery,
   type RequestQuery,
 } from "@/domain/request-contract";
+import {
+  headcountSent,
+  releaseOptions,
+  type HeadcountBody,
+  type ReleaseBody,
+} from "@/domain/order-changes";
 import { read } from "./orders";
 import { api, retryOutages as retry } from "./platform";
 
@@ -35,7 +42,36 @@ export const associatesOptions = (email: string, past: boolean, search = "") =>
     `/requests/associates?${new URLSearchParams({ past: String(past), ...(search ? { search } : {}) })}`,
   );
 
-export type SentPerson = { associateId: number } | { name: string };
+export interface PastWorkerQuery {
+  search?: string | undefined;
+  siteId?: number | undefined;
+  minRating?: number | undefined;
+  months: number;
+  page: number;
+}
+export const pastWorkersOptions = (email: string, query: PastWorkerQuery) =>
+  options(
+    email,
+    ["past-workers", query],
+    pastWorkerPage,
+    `/requests/past-workers${requestQuery(query)}`,
+  );
+/** The people who can be released, from one order or for one associate. */
+export const releaseOptionsOptions = (
+  email: string,
+  from: { orderKey: string } | { associateId: number },
+) =>
+  options(
+    email,
+    ["release", from],
+    releaseOptions,
+    `/requests/release-options?${new URLSearchParams(
+      Object.entries(from).map(([key, value]) => [key, String(value)]),
+    )}`,
+  );
+
+export type SentPerson =
+  { associateId: number; placementId?: number | undefined } | { name: string };
 export interface QuestionBody {
   subject: string;
   message: string;
@@ -71,6 +107,28 @@ const send = (kind: string, body: object, idempotencyKey: string) =>
 export const askQuestion = (body: QuestionBody, key: string) => send("questions", body, key);
 export const requestChange = (body: AssociateBody, key: string) => send("associate", body, key);
 export const requestWorkers = (body: WorkerBody, key: string) => send("workers", body, key);
+
+/** Releases people and, when asked, orders their replacements. */
+export const releasePeople = (body: ReleaseBody, idempotencyKey: string) =>
+  read(
+    requestDetail,
+    // The replacement order is made in the same call.
+    api("clientadmin", "/requests/release", {
+      method: "POST",
+      body,
+      idempotencyKey,
+      timeoutMs: 60_000,
+    }),
+  );
+export const changeHeadcount = (order: string, body: HeadcountBody, idempotencyKey: string) =>
+  read(
+    headcountSent,
+    api("clientadmin", `/orders/${encodeURIComponent(order)}/headcount-changes`, {
+      method: "POST",
+      body,
+      idempotencyKey,
+    }),
+  );
 
 export const replyToRequest = (key: string, message: string) =>
   read(

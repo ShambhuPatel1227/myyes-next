@@ -1,202 +1,188 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Link, useNavigate } from "@/lib/navigation";
-import { ArrowLeft, ArrowUpRight, CircleCheck, Send, TriangleAlert } from "lucide-react";
-import { toast } from "sonner";
-import { NOW, type Ticket } from "@/api/mock";
-import { sessionUser, can, dateLabel } from "@/domain/myyes";
-import { orderDestination } from "@/domain/order-intake";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, Send, TriangleAlert } from "lucide-react";
+import { headcountKey } from "@/api/headcount";
+import { orderOptions, ordersKey } from "@/api/orders";
+import { releaseOptionsOptions, releasePeople } from "@/api/requests";
+import { associateId } from "@/domain/client-headcount";
+import { dateLabel } from "@/domain/myyes";
 import {
+  asksShift,
   RELEASE_REASONS,
-  onOrder,
-  pendingReleases,
-  releaseProblems,
-  releaseTickets,
-  type ReleaseInput,
-  type ReleaseProblems,
-} from "@/domain/release";
-import { dueText } from "@/domain/response-time";
-import { findClientOrder, type ClientOrder } from "@/domain/tracker";
-import { useDemo } from "./context";
+  releaseBody,
+  SHIFT_CHOICES,
+  type LeavingPerson,
+  type Releasable,
+  type ReleaseForm as Form,
+  type ReleaseOptions,
+} from "@/domain/order-changes";
+import { businessToday } from "@/domain/order-form";
+import { Link, useNavigate, useSearch } from "@/lib/navigation";
 import { Field } from "./order-form";
 import { Button, Empty, PageHeading } from "./primitives";
-import { useRequisitions, useWorkspace } from "./use-data";
 import { useLeaveGuard } from "./use-leave-guard";
-import { useLocationView } from "./use-location";
-
-const initials = (name: string) =>
-  name
-    .split(" ")
-    .map((n) => n[0])
-    .join("");
-const START: ReleaseInput = {
-  associates: [],
-  lastDay: NOW.slice(0, 10),
-  reason: "",
-  rehire: "",
-  notes: "",
-  replace: true,
-  replacements: "",
-  neededBy: "",
-};
+import { initials, Loaded, useOrderSites, useOrderUser } from "./use-orders";
+import { RequestPreviewNotice, useRequestUser, useSendRequest } from "./use-requests";
 
 /** `/portal/orders/$id/release`: let people on an order go and ask for replacements in one step. */
-export function ReleasePage({ id }: { id: string }) {
-  const demo = useDemo();
-  const reqs = useRequisitions();
-  const view = useLocationView();
-  const { associates } = useWorkspace();
-  const sites = view.mode === "all" ? null : view.allowed.map((l) => l.name);
-  const found = findClientOrder(id, demo.tickets, reqs, demo.company, sites);
-  const o = found.state === "ok" && found.order.req ? found.order : null;
-  const allowed = can(demo.client, "release", { preview: demo.preview });
+export function OrderReleasePage({ id }: { id: string }) {
+  const { keep } = useOrderSites();
+  return (
+    <>
+      <Link className="back-link" to="/portal/orders/$id" params={{ id }} search={keep}>
+        <ArrowLeft size={15} />
+        {id}
+      </Link>
+      <Release from={{ orderKey: id }} />
+    </>
+  );
+}
+
+/** `/portal/headcount/release?associate=`: the same for one person, chosen in Headcount. */
+export function AssociateReleasePage() {
+  const { associate } = useSearch();
+  const { keep } = useOrderSites();
+  const id = associateId(associate);
   return (
     <>
       <Link
         className="back-link"
-        to={o ? "/portal/orders/$id" : "/portal/orders"}
-        params={{ id: o?.key ?? "" }}
+        to="/portal/headcount"
+        search={{ ...keep, ...(id ? { associate: String(id) } : {}) }}
       >
         <ArrowLeft size={15} />
-        {o ? `${o.title}, ${o.key}` : "Open Orders"}
+        Headcount
       </Link>
-      <PageHeading
-        title="Release & replace"
-        subtitle="Tell YES who is leaving this order and whether you need someone in their place."
-      />
-      {!o ? (
-        <Empty text="This order was not found, or its job order does not exist yet." />
-      ) : !allowed ? (
-        <Empty text="Your access does not include this request. Ask your company administrator." />
-      ) : onOrder(associates, o.req!.id).length === 0 ? (
-        <Empty text="No one is working on this order right now." />
+      {id ? (
+        <Release from={{ associateId: id }} />
       ) : (
-        <ReleaseForm o={o} />
+        <Empty text="Open an associate in Headcount to release them." />
       )}
     </>
   );
 }
 
-function ReleaseForm({ o }: { o: ClientOrder }) {
-  const demo = useDemo();
+function Release({ from }: { from: { orderKey: string } | { associateId: number } }) {
+  const { email, previewing, access } = useRequestUser();
+  const allowed = access.associate;
+  const options = useQuery({
+    ...releaseOptionsOptions(email, from),
+    enabled: allowed,
+    // A refresh must not change the list while someone fills in the form.
+    refetchOnWindowFocus: false,
+  });
+  return (
+    <>
+      <PageHeading
+        title="Release & replace"
+        subtitle="Tell YES who is leaving and whether you need someone in their place."
+      />
+      {previewing ? (
+        <RequestPreviewNotice />
+      ) : !allowed ? (
+        <Empty text="Your access does not include this request. Ask your company administrator." />
+      ) : (
+        <Loaded query={options}>
+          {(o) =>
+            o.people.length ? (
+              <ReleaseForm o={o} only={"associateId" in from && o.people.length === 1} />
+            ) : (
+              <Empty text="No one is working on this order right now." />
+            )
+          }
+        </Loaded>
+      )}
+    </>
+  );
+}
+
+const STAYING: LeavingPerson = { lastDay: "", reason: "", rehire: "" };
+
+function ReleaseForm({ o, only }: { o: ReleaseOptions; only: boolean }) {
   const navigate = useNavigate();
-  const { associates } = useWorkspace();
-  const req = o.req!;
-  const [f, setF] = useState<ReleaseInput>(START);
-  const [errors, setErrors] = useState<ReleaseProblems>({});
-  const [problem, setProblem] = useState("");
-  const [sent, setSent] = useState<{ removal: Ticket; replacement?: Ticket } | null>(null);
+  const cache = useQueryClient();
+  const { email } = useOrderUser();
+  const { keep } = useOrderSites();
+  const today = businessToday();
+  const start = useRef<Form>({
+    leaving:
+      only && !o.people[0]!.releasing
+        ? { [o.people[0]!.placementId]: { ...STAYING, lastDay: today } }
+        : {},
+    notes: "",
+    replace: o.canReplace,
+    replacements: "",
+    neededBy: "",
+    shift: "",
+  });
+  const [f, setF] = useState(start.current);
+  const [errors, setErrors] = useState<Record<string, string>>({});
   // Follows the number of people chosen until the client types their own.
   const [own, setOwn] = useState(false);
   const form = useRef<HTMLFormElement>(null);
-  const guard = useLeaveGuard(!sent && JSON.stringify(f) !== JSON.stringify(START));
-  const people = onOrder(associates, req.id);
-  const leaving = new Map(
-    pendingReleases(demo.tickets, req.id).flatMap((t) =>
-      t.release!.associates.map((a) => [a, t.id] as const),
-    ),
-  );
-  const count = f.associates.length;
+  const guard = useLeaveGuard(JSON.stringify(f) !== JSON.stringify(start.current));
+  const sending = useSendRequest(releasePeople, () => {
+    guard.release();
+    // The order and the roster now show who is leaving.
+    void cache.invalidateQueries({ queryKey: ordersKey(email) });
+    void cache.invalidateQueries({ queryKey: headcountKey(email) });
+  });
+  const chosen = o.people.filter((p) => f.leaving[p.placementId]);
+  const count = chosen.length;
   const input = { ...f, replacements: own ? f.replacements : String(count || "") };
-  const set = (patch: Partial<ReleaseInput>) => {
+  const forget = (keys: string[]) =>
+    setErrors((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !keys.includes(k))));
+  const set = (patch: Partial<Form>) => {
     setF((x) => ({ ...x, ...patch }));
-    setErrors((x) => ({
+    forget(Object.keys(patch));
+  };
+  const answer = (p: Releasable, patch: Partial<LeavingPerson>) => {
+    setF((x) => ({
       ...x,
-      ...Object.fromEntries(Object.keys(patch).map((k) => [k, undefined])),
+      leaving: { ...x.leaving, [p.placementId]: { ...x.leaving[p.placementId]!, ...patch } },
     }));
-    setProblem("");
+    forget(Object.keys(patch).map((k) => `${k === "lastDay" ? "last" : k}-${p.placementId}`));
+  };
+  const toggle = (p: Releasable, on: boolean) => {
+    const { [p.placementId]: _was, ...others } = f.leaving;
+    // The next person starts with the answers of the one before; each can be changed.
+    const before = Object.values(others).at(-1);
+    setF((x) => ({
+      ...x,
+      leaving: on
+        ? { ...others, [p.placementId]: before ? { ...before } : { ...STAYING, lastDay: today } }
+        : others,
+    }));
+    forget(["people", "replacements"]);
   };
   const submit = () => {
-    const bad = releaseProblems(input, NOW);
-    if (Object.keys(bad).length) {
-      setErrors(bad);
+    const { problems, body } = releaseBody(input, o, today);
+    setErrors(problems);
+    if (Object.keys(problems).length) {
+      sending.setProblem("");
       window.setTimeout(
         () =>
           form.current
             ?.querySelector<HTMLElement>(
-              '[aria-invalid="true"]:not(fieldset), [aria-invalid="true"] input',
+              '[aria-invalid="true"]:not(fieldset), [aria-invalid="true"] input:not(:disabled)',
             )
             ?.focus(),
         0,
       );
       return;
     }
-    if (demo.preview) return void toast.info("Preview only: this request was not sent.");
-    const destination = orderDestination({
-      client: demo.db.clients.find((c) => c.name === demo.company),
-      locations: demo.db.locations,
-      selected: o.site,
-    });
-    if (destination.problem !== null) return setProblem(destination.problem);
-    const r = releaseTickets(input, req, o.ticket, associates, {
-      tickets: demo.tickets,
-      company: demo.company,
-      author: sessionUser(demo.client).name,
-      email: demo.client?.email ?? "",
-      destination: destination.value,
-      now: NOW,
-      date: dateLabel(NOW),
-    });
-    if (r.problem !== null) return setProblem(r.problem);
-    const made = r.replacement ? [r.replacement, r.removal] : [r.removal];
-    demo.setTickets([...made, ...demo.tickets]);
-    for (const t of made) {
-      demo.notify(
-        "staff",
-        demo.company,
-        `New ${t.kind === "New order" ? "order" : "request"} ${t.id}: ${t.subject}`,
-        t.id,
-      );
-      demo.log("client", "ticket.create", t.id, {
-        kind: t.kind === "New order" ? "Replacement order" : "Removal",
-        order: o.key,
-      });
-    }
-    guard.release();
-    setSent({ removal: r.removal, ...(r.replacement ? { replacement: r.replacement } : {}) });
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    sending.submit(body);
   };
-
-  if (sent)
-    return (
-      <section className="intake-success" role="status" aria-live="polite">
-        <span className="intake-success-icon">
-          <CircleCheck size={28} />
-        </span>
-        <h2>Sent to YES</h2>
-        <ul className="created-list">
-          {[sent.removal, sent.replacement].map(
-            (t) =>
-              t && (
-                <li key={t.id}>
-                  <strong>{t.id}</strong>
-                  <span>
-                    {t.kind === "New order"
-                      ? `Replacement order for ${t.request?.positions} ${t.subject}${t.request?.positions === 1 ? "" : "s"}, needed by ${dateLabel(t.request?.start ?? "")}`
-                      : `Removal request for ${(t.workers ?? []).map((w) => w.name).join(", ")}`}
-                  </span>
-                </li>
-              ),
-          )}
-        </ul>
-        <p className="muted">
-          YES will contact the associates and end their assignments.
-          {sent.removal.due && ` You will hear back by ${dueText(sent.removal.due)}.`}
-        </p>
-        <div className="intake-success-actions">
-          <Link className="action action-primary" to="/portal/orders/$id" params={{ id: o.key }}>
-            Back to {o.key}
-          </Link>
-          {sent.replacement && (
-            <Link className="action" to="/portal/orders/$id" params={{ id: sent.replacement.id }}>
-              Track the replacement
-              <ArrowUpRight size={15} />
-            </Link>
-          )}
-        </div>
-      </section>
-    );
+  const back = () =>
+    o.order
+      ? navigate({ to: "/portal/orders/$id", params: { id: o.order.key }, search: keep })
+      : navigate({
+          to: "/portal/headcount",
+          search: { ...keep, associate: String(o.people[0]!.associateId) },
+        });
+  const replacing = o.canReplace && f.replace;
   return (
     <div className="intake-layout release-layout">
       <form
@@ -211,219 +197,283 @@ function ReleaseForm({ o }: { o: ClientOrder }) {
       >
         <fieldset
           className="intake-section"
-          aria-invalid={Boolean(errors.associates)}
-          aria-describedby={errors.associates ? "release-who-error" : undefined}
+          aria-invalid={Boolean(errors["people"])}
+          aria-describedby={errors["people"] ? "release-who-error" : undefined}
         >
           <legend>
             <span className="intake-step">01</span>Associates to release
           </legend>
           <ul className="release-people">
-            {people.map((a) => {
-              const busy = leaving.get(a.id);
-              return (
-                <li key={a.id}>
-                  <label className={busy ? "is-disabled" : ""}>
-                    <input
-                      type="checkbox"
-                      checked={f.associates.includes(a.id)}
-                      disabled={Boolean(busy)}
-                      onChange={(e) =>
-                        set({
-                          associates: e.target.checked
-                            ? [...f.associates, a.id]
-                            : f.associates.filter((x) => x !== a.id),
-                        })
-                      }
-                    />
-                    <span className="avatar avatar-small" aria-hidden="true">
-                      {initials(a.name)}
-                    </span>
-                    <span>
-                      <strong>{a.name}</strong>
-                      <small>
-                        {busy
-                          ? `Already being released, ${busy}`
-                          : a.start > NOW.slice(0, 10)
-                            ? `Starts ${dateLabel(a.start)}`
-                            : `Since ${dateLabel(a.start)} · ${a.hours} hours`}
-                      </small>
-                    </span>
-                  </label>
-                </li>
-              );
-            })}
+            {o.people.map((p) => (
+              <li key={p.placementId}>
+                <label className={p.releasing ? "is-disabled" : ""}>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(f.leaving[p.placementId])}
+                    disabled={Boolean(p.releasing)}
+                    onChange={(e) => toggle(p, e.target.checked)}
+                  />
+                  <span className="avatar avatar-small" aria-hidden="true">
+                    {initials(p.name)}
+                  </span>
+                  <span>
+                    <strong>{p.name}</strong>
+                    <small>
+                      {p.releasing
+                        ? `Already being released, ${p.releasing}`
+                        : [
+                            !o.order && p.title,
+                            !o.order && p.siteName,
+                            p.startDate &&
+                              `${p.startDate > today ? "Starts" : "Since"} ${dateLabel(p.startDate)}`,
+                            `${p.hours} hours`,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                    </small>
+                  </span>
+                </label>
+              </li>
+            ))}
           </ul>
-          {errors.associates && (
-            <small className="field-error" id="release-who-error">
-              <TriangleAlert size={12} />
-              {errors.associates}
-            </small>
-          )}
+          <Problem id="release-who-error" text={errors["people"]} />
         </fieldset>
         <fieldset className="intake-section">
           <legend>
             <span className="intake-step">02</span>Details
           </legend>
+          {count === 0 && <p className="muted">Choose who is leaving first.</p>}
+          {chosen.map((p) => (
+            <Leaving
+              key={p.placementId}
+              p={p}
+              value={f.leaving[p.placementId]!}
+              errors={errors}
+              onChange={(patch) => answer(p, patch)}
+            />
+          ))}
           <div className="intake-grid">
-            <Field id="release-last" label="Last day worked" required error={errors.lastDay}>
-              <input
-                id="release-last"
-                type="date"
-                value={f.lastDay}
-                aria-invalid={Boolean(errors.lastDay)}
-                onChange={(e) => set({ lastDay: e.target.value })}
-              />
-            </Field>
-            <Field id="release-reason" label="Reason" required error={errors.reason}>
-              <select
-                id="release-reason"
-                value={f.reason}
-                aria-invalid={Boolean(errors.reason)}
-                onChange={(e) => set({ reason: e.target.value })}
-              >
-                <option value="">Choose a reason</option>
-                {RELEASE_REASONS.map((r) => (
-                  <option key={r}>{r}</option>
-                ))}
-              </select>
-            </Field>
-            <fieldset className="intake-field yes-no" aria-invalid={Boolean(errors.rehire)}>
-              <legend>
-                Eligible for rehire?{" "}
-                <span className="req" aria-hidden="true">
-                  *
-                </span>
-              </legend>
-              <div>
-                {(["Yes", "No"] as const).map((v) => (
-                  <label key={v}>
-                    <input
-                      type="radio"
-                      name="rehire"
-                      checked={f.rehire === v}
-                      onChange={() => set({ rehire: v })}
-                    />
-                    {v}
-                  </label>
-                ))}
-              </div>
-              {errors.rehire && (
-                <small className="field-error">
-                  <TriangleAlert size={12} />
-                  {errors.rehire}
-                </small>
-              )}
-            </fieldset>
             <Field
               id="release-notes"
               label="Notes for YES"
               full
-              required={f.reason === "Other"}
-              error={errors.notes}
+              required={chosen.some((p) => f.leaving[p.placementId]!.reason === "other")}
+              error={errors["notes"]}
             >
               <textarea
                 id="release-notes"
                 rows={3}
                 maxLength={2000}
                 value={f.notes}
-                aria-invalid={Boolean(errors.notes)}
+                aria-invalid={Boolean(errors["notes"])}
                 onChange={(e) => set({ notes: e.target.value })}
               />
             </Field>
           </div>
         </fieldset>
-        <fieldset className="intake-section">
-          <legend>
-            <span className="intake-step">03</span>Replacement
-          </legend>
-          <label className="switch-row">
-            <input
-              type="checkbox"
-              role="switch"
-              checked={f.replace}
-              onChange={(e) => set({ replace: e.target.checked })}
-            />
-            Replace them
-          </label>
-          {f.replace ? (
-            <div className="intake-grid release-replace">
-              <Field
-                id="release-count"
-                label="Number of replacements"
-                required
-                error={errors.replacements}
-              >
-                <input
+        {o.canReplace && (
+          <fieldset className="intake-section">
+            <legend>
+              <span className="intake-step">03</span>Replacement
+            </legend>
+            <label className="switch-row">
+              <input
+                type="checkbox"
+                role="switch"
+                checked={f.replace}
+                onChange={(e) => set({ replace: e.target.checked })}
+              />
+              Replace them
+            </label>
+            {f.replace ? (
+              <div className="intake-grid release-replace">
+                <Field
                   id="release-count"
-                  inputMode="numeric"
-                  value={input.replacements}
-                  aria-invalid={Boolean(errors.replacements)}
-                  onChange={(e) => {
-                    setOwn(true);
-                    set({ replacements: e.target.value.replace(/\D/g, "").slice(0, 3) });
-                  }}
-                />
-              </Field>
-              <Field id="release-by" label="Needed by" required error={errors.neededBy}>
-                <input
-                  id="release-by"
-                  type="date"
-                  min={NOW.slice(0, 10)}
-                  value={f.neededBy}
-                  aria-invalid={Boolean(errors.neededBy)}
-                  onChange={(e) => set({ neededBy: e.target.value })}
-                />
-              </Field>
-            </div>
-          ) : (
-            <p className="muted release-none">
-              The order will ask for {count || "fewer"} {count ? "fewer " : ""}
-              {count === 1 ? "person" : "people"} once the assignments end.
-            </p>
-          )}
-        </fieldset>
-        {problem && (
-          <p className="form-error intake-problem" role="alert">
-            <TriangleAlert size={15} />
-            {problem}
-          </p>
+                  label="Number of replacements"
+                  required
+                  error={errors["replacements"]}
+                >
+                  <input
+                    id="release-count"
+                    inputMode="numeric"
+                    value={input.replacements}
+                    aria-invalid={Boolean(errors["replacements"])}
+                    onChange={(e) => {
+                      setOwn(true);
+                      set({ replacements: e.target.value.replace(/\D/g, "").slice(0, 2) });
+                    }}
+                  />
+                </Field>
+                <Field id="release-by" label="Needed by" required error={errors["neededBy"]}>
+                  <input
+                    id="release-by"
+                    type="date"
+                    min={today}
+                    value={f.neededBy}
+                    aria-invalid={Boolean(errors["neededBy"])}
+                    onChange={(e) => set({ neededBy: e.target.value })}
+                  />
+                </Field>
+                {asksShift(chosen) && (
+                  <Field id="release-shift" label="Shift" required error={errors["shift"]}>
+                    <select
+                      id="release-shift"
+                      value={f.shift}
+                      aria-invalid={Boolean(errors["shift"])}
+                      onChange={(e) => set({ shift: e.target.value })}
+                    >
+                      <option value="">Choose a shift</option>
+                      {SHIFT_CHOICES.map((s) => (
+                        <option key={s} value={s}>
+                          {s} shift
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                )}
+              </div>
+            ) : (
+              <p className="muted release-none">
+                The order will ask for {count || "fewer"} {count ? "fewer " : ""}
+                {count === 1 ? "person" : "people"} once the assignments end.
+              </p>
+            )}
+          </fieldset>
         )}
+        <Problem text={sending.problem} />
         <div className="intake-actions">
           <small>YES will contact the associates and end their assignments.</small>
           <div>
-            <Button onClick={() => navigate({ to: "/portal/orders/$id", params: { id: o.key } })}>
-              Cancel
-            </Button>
-            <Button primary type="submit">
+            <Button onClick={back}>Cancel</Button>
+            <Button primary type="submit" disabled={sending.pending}>
               <Send size={15} />
-              {f.replace ? "Release & replace" : "Release"}
+              {sending.pending ? "Sending…" : replacing ? "Release & replace" : "Release"}
             </Button>
           </div>
         </div>
       </form>
       <aside className="intake-aside" aria-label="About this order">
-        <section className="intake-panel">
-          <h3>{f.replace ? "Replacements keep the same terms" : "This order"}</h3>
-          <dl className="release-terms">
-            {[
-              ["Position", o.title],
-              ["Pay", o.ticket?.request?.pay],
-              ["Shift", o.shift],
-              ["Site", o.site],
-              ["Filled", `${o.filled} of ${o.requested}`],
-            ].map(
-              ([k, v]) =>
-                v && (
-                  <div key={k}>
-                    <dt>{k}</dt>
-                    <dd>{v}</dd>
-                  </div>
-                ),
-            )}
-          </dl>
-        </section>
+        <Terms o={o} chosen={chosen} replacing={replacing} />
       </aside>
       {guard.dialog}
     </div>
+  );
+}
+
+const Problem = ({ text, id }: { text: string | undefined; id?: string }) =>
+  text ? (
+    <small className="field-error" id={id} role="alert">
+      <TriangleAlert size={12} />
+      {text}
+    </small>
+  ) : null;
+
+/** The three answers about one person who is leaving. */
+function Leaving({
+  p,
+  value,
+  errors,
+  onChange,
+}: {
+  p: Releasable;
+  value: LeavingPerson;
+  errors: Record<string, string>;
+  onChange: (patch: Partial<LeavingPerson>) => void;
+}) {
+  const id = (what: string) => `${what}-${p.placementId}`;
+  return (
+    <div className="intake-grid leaving" role="group" aria-label={p.name}>
+      <h4>{p.name}</h4>
+      <Field id={id("last")} label="Last day worked" required error={errors[id("last")]}>
+        <input
+          id={id("last")}
+          type="date"
+          value={value.lastDay}
+          aria-invalid={Boolean(errors[id("last")])}
+          onChange={(e) => onChange({ lastDay: e.target.value })}
+        />
+      </Field>
+      <Field id={id("reason")} label="Reason" required error={errors[id("reason")]}>
+        <select
+          id={id("reason")}
+          value={value.reason}
+          aria-invalid={Boolean(errors[id("reason")])}
+          onChange={(e) => onChange({ reason: e.target.value })}
+        >
+          <option value="">Choose a reason</option>
+          {RELEASE_REASONS.map(([code, label]) => (
+            <option key={code} value={code}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <fieldset className="intake-field yes-no" aria-invalid={Boolean(errors[id("rehire")])}>
+        <legend>
+          Eligible for rehire?{" "}
+          <span className="req" aria-hidden="true">
+            *
+          </span>
+        </legend>
+        <div>
+          {(["yes", "no"] as const).map((v) => (
+            <label key={v}>
+              <input
+                type="radio"
+                name={id("rehire")}
+                checked={value.rehire === v}
+                onChange={() => onChange({ rehire: v })}
+              />
+              {v === "yes" ? "Yes" : "No"}
+            </label>
+          ))}
+        </div>
+        <Problem text={errors[id("rehire")]} />
+      </fieldset>
+    </div>
+  );
+}
+
+/** What the replacement copies from the job order. */
+function Terms({
+  o,
+  chosen,
+  replacing,
+}: {
+  o: ReleaseOptions;
+  chosen: Releasable[];
+  replacing: boolean;
+}) {
+  const { email, access } = useOrderUser();
+  const first = chosen[0] ?? o.people[0]!;
+  const key = o.order?.key ?? first.orderKey;
+  const order = useQuery({
+    ...orderOptions(email, key ?? ""),
+    enabled: Boolean(key) && access.view,
+  });
+  const facts = [
+    ["Order", key],
+    ["Position", o.order?.title ?? first.title],
+    ["Pay", order.data?.request?.pay],
+    ["Shift", first.orderShift ?? first.shift],
+    ["Site", first.siteName],
+    ["Filled", order.data && `${order.data.filled} of ${order.data.requested}`],
+  ] as const;
+  return (
+    <section className="intake-panel">
+      <h3>{replacing ? "Replacements keep the same terms" : "This assignment"}</h3>
+      <dl className="release-terms">
+        {facts.map(
+          ([label, value]) =>
+            value && (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ),
+        )}
+      </dl>
+      {replacing && <p className="muted">YES checks the replacement order before it opens.</p>}
+    </section>
   );
 }

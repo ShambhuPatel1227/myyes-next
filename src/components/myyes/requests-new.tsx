@@ -15,7 +15,15 @@ import {
   X,
 } from "lucide-react";
 import { orderListOptions } from "@/api/orders";
-import { associatesOptions, requestChange, requestWorkers } from "@/api/requests";
+import {
+  associatesOptions,
+  pastWorkersOptions,
+  releaseOptionsOptions,
+  requestChange,
+  requestWorkers,
+} from "@/api/requests";
+import { associateId } from "@/domain/client-headcount";
+import { dateLabel } from "@/domain/myyes";
 import {
   ASSOCIATE_LIMIT,
   ASSOCIATE_SUBTYPES,
@@ -23,6 +31,7 @@ import {
   firstAnswers,
   YES_NO,
   type AssociateChoice,
+  type PastWorker,
 } from "@/domain/request-contract";
 import { PRIORITIES, REQUEST_TYPES, type RequestType } from "@/domain/request-intake";
 import { Link, useNavigate, useSearch } from "@/lib/navigation";
@@ -70,7 +79,7 @@ const focusFirst = (prefix: string, problems: Record<string, string>) => {
   return Boolean(first);
 };
 const about = (a: AssociateChoice) =>
-  [a.order?.title, a.site?.name, a.status === "ended" ? "Past associate" : ""]
+  [a.position || a.order?.title, a.site?.name, a.status === "ended" ? "Past associate" : ""]
     .filter(Boolean)
     .join(" · ");
 
@@ -183,17 +192,30 @@ function AssociateRequestForm({ onCancel }: { onCancel: () => void }) {
   const people = useQuery(associatesOptions(email, false));
   // The location in the address narrows the list, as on the other pages.
   const choices = (people.data ?? []).filter((p) => !selected || p.site?.id === selected.id);
-  const [chosen, setChosen] = useState("");
+  // Headcount opens this form for one person, and other pages for one type.
+  const address = useSearch();
+  const asked = associateId(address.associate);
+  const [chosen, setChosen] = useState(asked ? String(asked) : "");
+  const [placement, setPlacement] = useState("");
   const [typed, setTyped] = useState("");
   const [site, setSite] = useState(String(selected?.id ?? ""));
-  const [subtype, setSubtype] = useState("");
+  const kind = address.kind && ASSOCIATE_SUBTYPES[address.kind] ? address.kind : "";
+  const [subtype, setSubtype] = useState(kind);
   const [details, setDetails] = useState("");
   const [priority, setPriority] = useState("normal");
-  const [values, setValues] = useState<Record<string, string>>({});
+  const [values, setValues] = useState(() => firstAnswers(kind));
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const guard = useLeaveGuard(Boolean(chosen || subtype || details.trim()), GUARD);
+  const guard = useLeaveGuard(
+    Boolean(chosen !== String(asked ?? "") || subtype !== kind || details.trim()),
+    GUARD,
+  );
   const sending = useSendRequest(requestChange, guard.release);
   const person = choices.find((p) => String(p.id) === chosen);
+  const assignments = useQuery({
+    ...releaseOptionsOptions(email, { associateId: person?.id ?? 0 }),
+    enabled: person !== undefined && person.status !== "ended",
+  });
+  const held = assignments.data?.people ?? [];
   const clear = (k: string) => setErrors(({ [k]: _, ...rest }) => rest);
   const submit = () => {
     const answers = associateAnswers(subtype, values);
@@ -201,6 +223,9 @@ function AssociateRequestForm({ onCancel }: { onCancel: () => void }) {
       ...(chosen && (person || chosen === TYPED)
         ? {}
         : { associate: "Choose the associate this request is about." }),
+      ...(person && held.length > 1 && !placement
+        ? { placement: "Choose which assignment this is about." }
+        : {}),
       ...(chosen === TYPED && !typed.trim() ? { name: "Enter the associate's name." } : {}),
       ...(subtype ? {} : { subtype: "Select a request type." }),
       ...answers.problems,
@@ -210,7 +235,9 @@ function AssociateRequestForm({ onCancel }: { onCancel: () => void }) {
     if (focusFirst("ar", found)) return sending.setProblem("");
     sending.submit({
       subtype,
-      person: person ? { associateId: person.id } : { name: typed.trim() },
+      person: person
+        ? { associateId: person.id, placementId: Number(placement) || undefined }
+        : { name: typed.trim() },
       message: details.trim(),
       details: answers.details,
       priority,
@@ -254,7 +281,9 @@ function AssociateRequestForm({ onCancel }: { onCancel: () => void }) {
                 aria-invalid={Boolean(errors["associate"])}
                 onChange={(e) => {
                   setChosen(e.target.value);
+                  setPlacement("");
                   clear("associate");
+                  clear("placement");
                 }}
               >
                 <option value="">
@@ -268,6 +297,40 @@ function AssociateRequestForm({ onCancel }: { onCancel: () => void }) {
                 <option value={TYPED}>Someone not in this list</option>
               </select>
             </Field>
+            {held.length > 1 && (
+              <Field
+                id="ar-placement"
+                label="Assignment"
+                required
+                full
+                error={errors["placement"]}
+                hint={`${person?.name} has more than one assignment.`}
+              >
+                <select
+                  id="ar-placement"
+                  value={placement}
+                  aria-invalid={Boolean(errors["placement"])}
+                  onChange={(e) => {
+                    setPlacement(e.target.value);
+                    clear("placement");
+                  }}
+                >
+                  <option value="">Select an assignment...</option>
+                  {held.map((p) => (
+                    <option key={p.placementId} value={p.placementId}>
+                      {[
+                        p.title,
+                        p.siteName,
+                        p.orderKey,
+                        p.startDate && `since ${dateLabel(p.startDate)}`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
             {chosen === TYPED && (
               <>
                 <Field
@@ -325,6 +388,20 @@ function AssociateRequestForm({ onCancel }: { onCancel: () => void }) {
               options={PRIORITIES}
               onChange={setPriority}
             />
+            {subtype === "removal_request" && person && person.status !== "ended" && (
+              <p className="tracker-notice full">
+                Need someone in their place?{" "}
+                <Link
+                  to="/portal/headcount/release"
+                  search={{
+                    associate: String(person.id),
+                    ...(selected ? { location: selected.name } : {}),
+                  }}
+                >
+                  Release &amp; replace {person.name} in one step
+                </Link>
+              </p>
+            )}
             {(ASSOCIATE_SUBTYPES[subtype]?.answers ?? []).map((a) => {
               const id = `ar-${a.key}`;
               const value = values[a.key] ?? "";
@@ -400,7 +477,7 @@ function AssociateRequestForm({ onCancel }: { onCancel: () => void }) {
             <dl className="intake-facts">
               {[
                 ["Name", person.name],
-                ["Position", person.order?.title],
+                ["Position", person.position || person.order?.title],
                 ["Location", person.site?.name],
                 ["Start date", person.startDate && stamp(person.startDate)],
               ].map(
@@ -428,6 +505,167 @@ const OTHER_JOB = "other";
 /** `about` tells two people with the same name apart. */
 type Picked = { associateId: number | null; name: string; about: string };
 
+interface Picking {
+  search: string;
+  has: (id: number) => boolean;
+  toggle: (id: number, name: string, about: string) => void;
+}
+function Choice({
+  id,
+  name,
+  about,
+  off = "",
+  has,
+  toggle,
+}: Omit<Picking, "search"> & { id: number; name: string; about: string; off?: string }) {
+  return (
+    <label className={has(id) ? "checked" : off ? "is-disabled" : ""}>
+      <input
+        type="checkbox"
+        checked={has(id)}
+        disabled={Boolean(off)}
+        onChange={() => toggle(id, name, about)}
+      />
+      <span>
+        <strong>{name}</strong>
+        <small>{[about, off].filter(Boolean).join(" · ")}</small>
+      </span>
+      {has(id) && <Check size={15} />}
+    </label>
+  );
+}
+
+function CurrentWorkers({ search, ...pick }: Picking) {
+  const { email } = useRequestUser();
+  const { selected } = useOrderSites();
+  const people = useQuery({
+    ...associatesOptions(email, false, search),
+    placeholderData: keepPreviousData,
+  });
+  return (
+    <div className="picker-list" role="group" aria-label="Associates on assignment now">
+      <Loaded query={people}>
+        {(all) => {
+          const matches = all.filter((p) => !selected || p.site?.id === selected.id);
+          return (
+            <>
+              {matches.map((p) => (
+                <Choice key={p.id} id={p.id} name={p.name} about={about(p)} {...pick} />
+              ))}
+              {matches.length === 0 && (
+                <p className="picker-empty">No associates match. You can add a name below.</p>
+              )}
+              {all.length >= ASSOCIATE_LIMIT && (
+                <p className="picker-empty">
+                  Showing the first {ASSOCIATE_LIMIT}. Search to narrow the list.
+                </p>
+              )}
+            </>
+          );
+        }}
+      </Loaded>
+    </div>
+  );
+}
+
+const workedAs = (p: PastWorker) =>
+  [
+    p.position,
+    p.site?.name,
+    `left ${dateLabel(p.endDate)}`,
+    p.rating !== null && `rated ${p.rating.toFixed(1)}`,
+    p.eligibleForRehire && "eligible for rehire",
+    p.onAssignment && "on assignment now",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+/** People who left in the last one or two years, the best rated first. */
+function PastWorkers({ search, ...pick }: Picking) {
+  const { email } = useRequestUser();
+  const { selected } = useOrderSites();
+  const [f, setF] = useState({ months: 24, minRating: 0, page: 1 });
+  const people = useQuery({
+    ...pastWorkersOptions(email, {
+      ...f,
+      search: search || undefined,
+      siteId: selected?.id,
+      minRating: f.minRating || undefined,
+    }),
+    placeholderData: keepPreviousData,
+  });
+  const last = Math.max(1, Math.ceil((people.data?.total ?? 0) / (people.data?.pageSize ?? 1)));
+  return (
+    <>
+      <div className="picker-filters">
+        <label>
+          Left in the last
+          <select
+            value={f.months}
+            onChange={(e) => setF((x) => ({ ...x, months: Number(e.target.value), page: 1 }))}
+          >
+            <option value={12}>12 months</option>
+            <option value={24}>24 months</option>
+          </select>
+        </label>
+        {people.data?.canSeeRatings && (
+          <label>
+            Rating
+            <select
+              value={f.minRating}
+              onChange={(e) => setF((x) => ({ ...x, minRating: Number(e.target.value), page: 1 }))}
+            >
+              <option value={0}>Any</option>
+              {[4, 3, 2].map((n) => (
+                <option key={n} value={n}>
+                  {n} and up
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+      <div className="picker-list" role="group" aria-label="Associates who worked here before">
+        <Loaded query={people}>
+          {(found) => (
+            <>
+              {found.items.map((p) => (
+                <Choice
+                  key={p.associateId}
+                  id={p.associateId}
+                  name={p.name}
+                  about={workedAs(p)}
+                  off={p.eligibleForRehire === false ? "not eligible for rehire" : ""}
+                  {...pick}
+                />
+              ))}
+              {found.items.length === 0 && (
+                <p className="picker-empty">No associates match. You can add a name below.</p>
+              )}
+            </>
+          )}
+        </Loaded>
+      </div>
+      {last > 1 && (
+        <div className="picker-pages">
+          <Button disabled={f.page <= 1} onClick={() => setF((x) => ({ ...x, page: x.page - 1 }))}>
+            Previous
+          </Button>
+          <span>
+            Page {f.page} of {last}
+          </span>
+          <Button
+            disabled={f.page >= last}
+            onClick={() => setF((x) => ({ ...x, page: x.page + 1 }))}
+          >
+            Next
+          </Button>
+        </div>
+      )}
+    </>
+  );
+}
+
 /** Named workers: pick or type the people, then say what the request is for. */
 function WorkerRequestForm({ onCancel }: { onCancel: () => void }) {
   const { user, email } = useRequestUser();
@@ -439,11 +677,7 @@ function WorkerRequestForm({ onCancel }: { onCancel: () => void }) {
     const id = window.setTimeout(() => setSearch(query.trim()), 250);
     return () => window.clearTimeout(id);
   }, [query]);
-  const people = useQuery({
-    ...associatesOptions(email, true, search),
-    placeholderData: keepPreviousData,
-  });
-  const matches = (people.data ?? []).filter((p) => !selected || p.site?.id === selected.id);
+  const [now, setNow] = useState(false);
   const orders = useQuery({
     ...orderListOptions(email, { siteId: selected?.id }),
     enabled: orderAccess.view,
@@ -470,11 +704,9 @@ function WorkerRequestForm({ onCancel }: { onCancel: () => void }) {
   const sending = useSendRequest(requestWorkers, guard.release);
   const has = (id: number) => picked.some((p) => p.associateId === id);
   const clear = (k: string) => setErrors(({ [k]: _, ...rest }) => rest);
-  const toggle = (a: AssociateChoice) => {
+  const toggle = (id: number, name: string, about: string) => {
     setPicked((x) =>
-      has(a.id)
-        ? x.filter((p) => p.associateId !== a.id)
-        : [...x, { associateId: a.id, name: a.name, about: about(a) }],
+      has(id) ? x.filter((p) => p.associateId !== id) : [...x, { associateId: id, name, about }],
     );
     clear("associates");
   };
@@ -563,32 +795,29 @@ function WorkerRequestForm({ onCancel }: { onCancel: () => void }) {
                 aria-describedby={errors["associates"] ? "wr-associates-error" : undefined}
               />
             </label>
-            <div className="picker-list" role="group" aria-label="Associates">
-              <Loaded query={people}>
-                {(all) => (
-                  <>
-                    {matches.map((p) => (
-                      <label key={p.id} className={has(p.id) ? "checked" : ""}>
-                        <input type="checkbox" checked={has(p.id)} onChange={() => toggle(p)} />
-                        <span>
-                          <strong>{p.name}</strong>
-                          <small>{about(p)}</small>
-                        </span>
-                        {has(p.id) && <Check size={15} />}
-                      </label>
-                    ))}
-                    {matches.length === 0 && (
-                      <p className="picker-empty">No associates match. You can add a name below.</p>
-                    )}
-                    {all.length >= ASSOCIATE_LIMIT && (
-                      <p className="picker-empty">
-                        Showing the first {ASSOCIATE_LIMIT}. Search to narrow the list.
-                      </p>
-                    )}
-                  </>
-                )}
-              </Loaded>
+            <div className="segmented" role="group" aria-label="Which associates">
+              <button
+                type="button"
+                className={now ? "" : "active"}
+                aria-pressed={!now}
+                onClick={() => setNow(false)}
+              >
+                Worked here before
+              </button>
+              <button
+                type="button"
+                className={now ? "active" : ""}
+                aria-pressed={now}
+                onClick={() => setNow(true)}
+              >
+                On assignment now
+              </button>
             </div>
+            {now ? (
+              <CurrentWorkers search={search} has={has} toggle={toggle} />
+            ) : (
+              <PastWorkers key={search} search={search} has={has} toggle={toggle} />
+            )}
             {errors["associates"] && (
               <small className="field-error" id="wr-associates-error">
                 <TriangleAlert size={12} />
@@ -742,7 +971,7 @@ function WorkerRequestForm({ onCancel }: { onCancel: () => void }) {
               ))}
             </ul>
           ) : (
-            <p>Tick the associates you would like back. Past associates are included.</p>
+            <p>Tick the associates you would like to work with you.</p>
           )}
         </section>
         <NextSteps>Your YES team checks who is available and records each answer.</NextSteps>

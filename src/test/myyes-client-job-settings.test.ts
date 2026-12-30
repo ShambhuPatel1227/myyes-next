@@ -91,6 +91,24 @@ describe("client job settings", () => {
     ]);
     expect(Object.keys(problems)).toEqual(["band.1", "band.2", "band.3"]);
   });
+  it("send the headcount settings only when they changed, and refuse wrong ones", () => {
+    const headcount = { conversionHours: 480, showTimerackId: false, vmsClientKey: null };
+    const record = { ...saved, headcount };
+    const change = (values: Record<string, string>) => {
+      const form = settingsForm(record);
+      return settingsBody({ ...form, values: { ...form.values, ...values } }, record);
+    };
+    expect(change({}).body).not.toHaveProperty("headcount");
+    expect(change({ conversionHours: "", showTimerackId: "yes" }).body["headcount"]).toEqual({
+      conversionHours: null,
+      showTimerackId: true,
+      vmsClientKey: null,
+    });
+    expect(Object.keys(change({ conversionHours: "4.5", vmsClientKey: "a b" }).problems)).toEqual([
+      "conversionHours",
+      "vmsClientKey",
+    ]);
+  });
   it("name what still stops creating the job", () => {
     const gaps = settingsGaps(saved);
     expect(gaps).toContain("US FED overtime rule");
