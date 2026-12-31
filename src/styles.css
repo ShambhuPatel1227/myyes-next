@@ -12420,3 +12420,93 @@ a.question-order {
 .sites-table .switch-row {
   white-space: nowrap;
 }
+
+/* Design layer: talent ratings. */
+.attention-pill.green {
+  background: var(--success-soft);
+  color: var(--success);
+}
+.talent-who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.talent-who input {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  accent-color: var(--primary);
+}
+.talent-score {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.talent-score svg {
+  color: var(--warning);
+}
+.data-table small.not-eligible {
+  color: var(--danger);
+}
+.rated-progress {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 18px 16px;
+  font-size: var(--fs-sm);
+}
+.rated-progress progress {
+  flex: 1;
+  height: 8px;
+  appearance: none;
+  border: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--muted);
+}
+.rated-progress progress::-webkit-progress-bar {
+  background: var(--muted);
+}
+.rated-progress progress::-webkit-progress-value {
+  background: var(--primary);
+}
+.rated-progress progress::-moz-progress-bar {
+  background: var(--primary);
+}
+.past-pool {
+  padding: 0 18px;
+}
+.ratings-fresh,
+.ratings-hint {
+  padding: 0 18px 14px;
+  font-size: var(--fs-sm);
+  color: var(--muted-foreground);
+}
+.roster-table .favorite-note {
+  max-width: 220px;
+  white-space: normal;
+}
+.favorite-note button {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.selection-bar {
+  position: sticky;
+  z-index: 20;
+  bottom: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--primary);
+  border-radius: var(--r-md);
+  background: var(--card);
+  box-shadow: var(--shadow-panel);
+}
+.selection-bar > span {
+  margin-right: auto;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}

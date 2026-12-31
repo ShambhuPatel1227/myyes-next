@@ -55,9 +55,16 @@ export const associateRating = z.object({
   raters: count,
   tier: text.nullable(),
   categories: z.array(
-    z.object({ id, name: text, description: text, average: amount, mine: amount }),
+    z.object({
+      id,
+      name: text,
+      description: text,
+      weight: z.number(),
+      average: amount,
+      mine: amount,
+    }),
   ),
-  feedback: z.array(note),
+  feedback: z.array(note.extend({ sentiment: z.enum(["positive", "negative", "neutral"]) })),
 });
 export type AssociateRating = z.infer<typeof associateRating>;
 export const favoriteAnswer = z.object({ isFavorite: z.boolean() });

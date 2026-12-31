@@ -17,12 +17,14 @@ import {
 import { orderListOptions } from "@/api/orders";
 import {
   associatesOptions,
+  chosenOptions,
   pastWorkersOptions,
   releaseOptionsOptions,
   requestChange,
   requestWorkers,
 } from "@/api/requests";
 import { associateId } from "@/domain/client-headcount";
+import { chosenPeople } from "@/domain/client-ratings";
 import { dateLabel } from "@/domain/myyes";
 import {
   ASSOCIATE_LIMIT,
@@ -666,8 +668,27 @@ function PastWorkers({ search, ...pick }: Picking) {
   );
 }
 
+/** The form, with the people `?people=` names already chosen, as Talent Ratings sends them. */
+function WorkerRequest({ onCancel }: { onCancel: () => void }) {
+  const { email } = useRequestUser();
+  const ids = chosenPeople(useSearch().people);
+  const chosen = useQuery({ ...chosenOptions(email, ids), enabled: ids.length > 0 });
+  if (!ids.length) return <WorkerRequestForm start={NOBODY} onCancel={onCancel} />;
+  return (
+    <Loaded query={chosen}>
+      {(people) => (
+        <WorkerRequestForm
+          start={people.map((p) => ({ associateId: p.id, name: p.name, about: about(p) }))}
+          onCancel={onCancel}
+        />
+      )}
+    </Loaded>
+  );
+}
+const NOBODY: Picked[] = [];
+
 /** Named workers: pick or type the people, then say what the request is for. */
-function WorkerRequestForm({ onCancel }: { onCancel: () => void }) {
+function WorkerRequestForm({ start, onCancel }: { start: Picked[]; onCancel: () => void }) {
   const { user, email } = useRequestUser();
   const orderAccess = useOrderUser().access;
   const { selected } = useOrderSites();
@@ -682,7 +703,9 @@ function WorkerRequestForm({ onCancel }: { onCancel: () => void }) {
     ...orderListOptions(email, { siteId: selected?.id }),
     enabled: orderAccess.view,
   });
-  const [picked, setPicked] = useState<Picked[]>([]);
+  const [picked, setPicked] = useState(start);
+  // People brought along from another page are not work that could be lost.
+  const [opened] = useState(start);
   const [typed, setTyped] = useState("");
   const [subtype, setSubtype] = useState<"general_request" | "specific_order">("general_request");
   const [job, setJob] = useState("");
@@ -697,7 +720,7 @@ function WorkerRequestForm({ onCancel }: { onCancel: () => void }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const guard = useLeaveGuard(
     Boolean(
-      picked.length || [typed, job, f.jobName, f.startDate, f.shift, f.message].some((v) => v),
+      picked !== opened || [typed, job, f.jobName, f.startDate, f.shift, f.message].some((v) => v),
     ),
     GUARD,
   );
@@ -1062,7 +1085,7 @@ export function NewRequestPage() {
           )}
           {type === "order" && <OrderForm onCancel={back} guardKeys={GUARD} />}
           {type === "associate" && <AssociateRequestForm onCancel={back} />}
-          {type === "workers" && <WorkerRequestForm onCancel={back} />}
+          {type === "workers" && <WorkerRequest onCancel={back} />}
         </>
       )}
     </>

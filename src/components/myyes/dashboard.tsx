@@ -25,6 +25,7 @@ import {
   X,
 } from "lucide-react";
 import { NOW } from "@/api/mock";
+import { summaryOptions } from "@/api/ratings";
 import { requestListOptions } from "@/api/requests";
 import { can, sessionUser, periodRange, trend } from "@/domain/myyes";
 import {
@@ -39,6 +40,7 @@ import {
   removeWidget,
   type LayoutItem,
 } from "@/domain/dashboard-layout";
+import { unratedReminder } from "@/domain/client-ratings";
 import { NEAR_HOURS, nearLine, watchlist, within } from "@/domain/conversions";
 import { jobNo } from "@/domain/job-orders";
 import { PAGE_ACCESS_KEYS } from "@/domain/settings";
@@ -54,9 +56,35 @@ import { useLocationView, useSiteScope } from "./use-location";
 import { useProgram } from "./charts";
 import { ForecastSection } from "./extras";
 import { Badge, Button, Banner, Empty, PeriodControl, PeriodLine, Modal } from "./primitives";
+import { useOrderSites } from "./use-orders";
 import { useRequestUser } from "./use-requests";
 import { toast } from "sonner";
 const CustomGrid = lazy(() => import("./custom-grid"));
+function UnratedPill({ unrated, tone }: { unrated: number; tone: "amber" | "green" }) {
+  const { location } = useSearch();
+  return (
+    <Link
+      to="/portal/ratings"
+      search={{ location, status: "unrated" }}
+      className={`attention-pill ${tone}`}
+    >
+      {unrated} {unrated === 1 ? "associate" : "associates"} unrated
+      <ArrowUpRight size={12} />
+    </Link>
+  );
+}
+/** The real number for the chosen location. Nothing is shown until it is known. */
+function UnratedReminder({ email }: { email: string }) {
+  const { location } = useSearch();
+  const { query, selected } = useOrderSites();
+  const summary = useQuery({
+    ...summaryOptions(email, selected?.id),
+    enabled: !location || query.isSuccess,
+  });
+  const reminder = summary.data && unratedReminder(summary.data);
+  return reminder ? <UnratedPill {...reminder} /> : null;
+}
+
 export function Dashboard() {
   const data = useWorkspace();
   const reqs = useRequisitions();
@@ -370,12 +398,12 @@ export function Dashboard() {
             <ArrowUpRight size={12} />
           </Link>
         )}
-        {sees("ratings") && (
-          <Link to="/portal/ratings" className="attention-pill amber">
-            {program.unrated} associates unrated
-            <ArrowUpRight size={12} />
-          </Link>
-        )}
+        {sees("ratings") &&
+          (demo.preview || demo.operational ? (
+            <UnratedPill unrated={program.unrated} tone="amber" />
+          ) : (
+            <UnratedReminder email={email} />
+          ))}
       </div>
       {followed.length > 0 && (
         <ActiveOrders orders={activeOrders(followed)} location={locationView.selected} />

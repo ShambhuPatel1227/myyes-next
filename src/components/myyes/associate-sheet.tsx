@@ -2,9 +2,9 @@
 
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Heart, Plus, Star, UserRoundMinus } from "lucide-react";
+import { Heart, Plus, UserRoundMinus } from "lucide-react";
 import { toast } from "sonner";
-import { addNote, associateOptions, headcountKey, saveRating, setFavorite } from "@/api/headcount";
+import { addNote, associateOptions, headcountKey, setFavorite } from "@/api/headcount";
 import { ApiError } from "@/api/platform";
 import {
   associateId,
@@ -12,8 +12,6 @@ import {
   hourly,
   RELIABILITY,
   type AssociateDetail,
-  type AssociateNote,
-  type AssociateRating,
   type Placement,
 } from "@/domain/client-headcount";
 import { dateLabel } from "@/domain/myyes";
@@ -22,8 +20,9 @@ import { Link, useNavigate, useSearch } from "@/lib/navigation";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { useDemo } from "./context";
 import { Badge, Button, Empty } from "./primitives";
+import { RatingPanel, Said, useRefreshRatings } from "./rating-panel";
 import { RosterFreshness, useRosterUser } from "./use-headcount";
-import { initials, Loaded, stamp, useOrderSites } from "./use-orders";
+import { initials, Loaded, useOrderSites } from "./use-orders";
 
 /** One associate, opened by `?associate=` so that a link can point at them. */
 export function AssociateSheet() {
@@ -75,11 +74,15 @@ function Details({ a, email }: { a: AssociateDetail; email: string }) {
   const { access } = useRosterUser();
   const { keep } = useOrderSites();
   const changed = useChanged(a, email);
+  const refresh = useRefreshRatings(email);
   const active = a.placements.filter((p) => p.isActive);
   const past = a.placements.filter((p) => !p.isActive);
   const favorite = useMutation({
     mutationFn: () => setFavorite(a.id, !a.isFavorite),
-    onSuccess: changed,
+    onSuccess: (answer) => {
+      changed(answer);
+      refresh();
+    },
     onError: (error) => toast.error(error.message),
   });
   return (
@@ -142,7 +145,15 @@ function Details({ a, email }: { a: AssociateDetail; email: string }) {
           <PastPlacement key={p.placementId} p={p} />
         ))}
       </details>
-      {a.rating && <Rating a={a} rating={a.rating} changed={changed} />}
+      {a.rating && (
+        <RatingPanel
+          id={a.id}
+          email={email}
+          rating={a.rating}
+          canRate={a.canRate}
+          onSaved={(rating) => changed({ rating })}
+        />
+      )}
       <Notes a={a} changed={changed} />
       {(access.request || a.requests.length > 0) && (
         <>
@@ -255,138 +266,6 @@ function Hours({ a }: { a: AssociateDetail }) {
     </section>
   );
 }
-
-function Rating({
-  a,
-  rating,
-  changed,
-}: {
-  a: AssociateDetail;
-  rating: AssociateRating;
-  changed: (change: Partial<AssociateDetail>) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [given, setGiven] = useState<Record<number, number>>({});
-  const [feedback, setFeedback] = useState("");
-  const mine = (id: number, saved: number | null) => given[id] ?? saved ?? 0;
-  const save = useMutation({
-    mutationFn: () =>
-      saveRating(a.id, {
-        ratings: rating.categories.flatMap((c) => {
-          const stars = mine(c.id, c.mine);
-          return stars ? [{ categoryId: c.id, rating: stars }] : [];
-        }),
-        ...(feedback.trim() ? { feedback: feedback.trim() } : {}),
-      }),
-    onSuccess: (next) => {
-      changed({ rating: next });
-      setOpen(false);
-      setGiven({});
-      setFeedback("");
-      toast.success("Rating saved");
-    },
-  });
-  const complete = rating.categories.every((c) => mine(c.id, c.mine) > 0);
-  return (
-    <section aria-label="Client Rating">
-      <h3>Client Rating</h3>
-      <div className="rating-placeholder">
-        <Star size={20} fill={rating.score === null ? "none" : "currentColor"} />
-        <div>
-          <strong>
-            {rating.score === null
-              ? "No rating yet"
-              : `${rating.score.toFixed(1)} of 5${rating.tier ? ` · ${rating.tier}` : ""}`}
-          </strong>
-          {rating.raters > 0 && (
-            <small>
-              From {rating.raters} {rating.raters === 1 ? "person" : "people"} at your company
-            </small>
-          )}
-          {a.canRate && !open && (
-            <button type="button" className="text-link" onClick={() => setOpen(true)}>
-              {rating.categories.some((c) => c.mine) ? "Change your rating" : "Rate this associate"}
-            </button>
-          )}
-        </div>
-      </div>
-      {open ? (
-        <form
-          className="rating-form associate-rating"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (complete && !save.isPending) save.mutate();
-          }}
-        >
-          {rating.categories.map((c) => (
-            <div className="rating-category" key={c.id} role="group" aria-label={c.name}>
-              <span>
-                <strong>{c.name}</strong>
-                <small>{c.description}</small>
-              </span>
-              <div>
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    aria-label={`${c.name}: ${n} of 5`}
-                    aria-pressed={mine(c.id, c.mine) === n}
-                    className={mine(c.id, c.mine) >= n ? "star-filled" : ""}
-                    onClick={() => setGiven((x) => ({ ...x, [c.id]: n }))}
-                  >
-                    <Star size={18} fill={mine(c.id, c.mine) >= n ? "currentColor" : "none"} />
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-          <label>
-            Feedback (optional)
-            <textarea
-              maxLength={2000}
-              value={feedback}
-              onChange={(e) => setFeedback(e.target.value)}
-            />
-          </label>
-          {save.error && (
-            <p className="form-error" role="alert">
-              {save.error.message}
-            </p>
-          )}
-          <div className="form-actions">
-            <Button onClick={() => setOpen(false)}>Cancel</Button>
-            <Button primary type="submit" disabled={!complete || save.isPending}>
-              {save.isPending ? "Saving…" : "Save rating"}
-            </Button>
-          </div>
-        </form>
-      ) : (
-        rating.score !== null && (
-          <dl className="week-hours">
-            {rating.categories.map((c) => (
-              <div key={c.id}>
-                <dt>{c.name}</dt>
-                <dd>{c.average ?? "—"}</dd>
-              </div>
-            ))}
-          </dl>
-        )
-      )}
-      {rating.feedback.map((f) => (
-        <Said key={f.id} note={f} />
-      ))}
-    </section>
-  );
-}
-
-const Said = ({ note }: { note: AssociateNote }) => (
-  <div className="note">
-    <strong>
-      {note.by} · {stamp(note.at)}
-    </strong>
-    <p style={{ whiteSpace: "pre-line" }}>{note.body}</p>
-  </div>
-);
 
 function Notes({
   a,
