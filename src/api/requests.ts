@@ -86,6 +86,7 @@ export interface QuestionBody {
   message: string;
   category: string;
   siteId?: number | undefined;
+  invoiceNumber?: string | undefined;
 }
 export interface AssociateBody {
   subtype: string;

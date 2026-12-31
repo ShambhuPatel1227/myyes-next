@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { FillActivity } from "@/components/myyes/core-pages";
+import { FillActivity } from "@/components/myyes/fill-activity-page";
 import { pageMeta } from "@/lib/metadata";
 
 export const metadata: Metadata = pageMeta({
-  title: "myYES | Ttf",
+  title: "myYES | Fill Activity",
   description: "Your Employment Solutions staffing workspace.",
 });
 

@@ -459,6 +459,7 @@ const WORKER_ANSWERS: Record<string, string> = {
   shift: "Shift preference",
   contactName: "Contact",
   contactPhone: "Contact phone",
+  invoiceNumber: "Invoice",
 };
 export function subtypeLabel({
   type,

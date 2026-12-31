@@ -218,6 +218,13 @@
             "ttf"
           ],
           "adminUiKeys": []
+        },
+        {
+          "code": "fill_activity.export",
+          "uiKeys": [
+            "ttf-export"
+          ],
+          "adminUiKeys": []
         }
       ]
     },

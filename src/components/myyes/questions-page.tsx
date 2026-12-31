@@ -17,13 +17,18 @@ import { Picker } from "./controls";
 
 type Fields = { subject: string; category: string; message: string };
 
-/** What a link from another page fills in. "Ask about this invoice" names the invoice. */
-function prefilled({ subject, context_type, context_ref }: Search): Fields {
+const invoiceNumberOf = ({ context_type, context_ref }: Search) => {
   const invoice =
     context_type?.startsWith("invoice") && context_ref && typeof context_ref === "object"
       ? (context_ref as { invoice_number?: unknown }).invoice_number
       : undefined;
-  const about = subject ?? (typeof invoice === "string" ? `Question about invoice ${invoice}` : "");
+  return typeof invoice === "string" ? invoice : "";
+};
+
+/** What a link from another page fills in. "Ask about this invoice" names the invoice. */
+function prefilled(search: Search): Fields {
+  const invoice = invoiceNumberOf(search);
+  const about = search.subject ?? (invoice ? `Question about invoice ${invoice}` : "");
   return {
     subject: about.slice(0, 200),
     category: about.toLowerCase().includes("invoice") ? "Billing" : "",
@@ -44,6 +49,7 @@ export function QuestionForm({
   const search = useSearch();
   const { access } = useRequestUser();
   const { sites, selected } = useOrderSites();
+  const invoiceNumber = invoiceNumberOf(search);
   const [start] = useState(() => prefilled(search));
   const [f, setF] = useState(start);
   const [picked, setPicked] = useState<string | null>(null);
@@ -88,6 +94,7 @@ export function QuestionForm({
       category: f.category,
       message: f.message.trim(),
       siteId: Number(site) || undefined,
+      invoiceNumber: invoiceNumber || undefined,
     });
   };
   const control = (k: keyof Fields) => ({
@@ -108,6 +115,7 @@ export function QuestionForm({
         submit();
       }}
     >
+      {invoiceNumber && <p className="muted">This question will carry invoice {invoiceNumber}.</p>}
       <Field id="question-subject" label="Subject" required error={errors.subject}>
         <input
           ref={subjectRef}
