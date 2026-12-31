@@ -21,6 +21,7 @@ import {
   useFilters,
   when,
 } from "./admin-ui";
+import { SearchInput, DateRange } from "./controls";
 
 const riskTone = (r: string) =>
   r === "Critical" ? "rose" : r === "Review" || r === "Warning" ? "amber" : "neutral";
@@ -110,15 +111,12 @@ export function AdminActivity() {
         )}
       </AdminHeading>
       <div className="filter-panel">
-        <label className="search-field">
-          <Search size={15} />
-          <input
-            aria-label="Search activity"
-            placeholder="Search target or action"
-            value={f.q ?? ""}
-            onChange={(e) => set({ q: e.target.value })}
-          />
-        </label>
+        <SearchInput
+          label="Search activity"
+          placeholder="Search target or action"
+          value={f.q ?? ""}
+          onChange={(value) => set({ q: value })}
+        />
         <Choose
           label="Admin"
           value={f.who ?? ""}
@@ -131,18 +129,12 @@ export function AdminActivity() {
           onChange={(v) => set({ action: v })}
           options={[["", "All actions"], ...[...new Set(all.map((a) => a.action))].sort()]}
         />
-        <label className="filter-field">
-          <span>From</span>
-          <input
-            type="date"
-            value={f.start ?? ""}
-            onChange={(e) => set({ start: e.target.value })}
-          />
-        </label>
-        <label className="filter-field">
-          <span>To</span>
-          <input type="date" value={f.end ?? ""} onChange={(e) => set({ end: e.target.value })} />
-        </label>
+        <DateRange
+          from={f.start}
+          to={f.end}
+          onFrom={(start) => set({ start })}
+          onTo={(end) => set({ end })}
+        />
       </div>
       <Section title="Entries" action={<Badge>{rows.length} entries</Badge>}>
         <div className="table-scroll">
@@ -171,13 +163,13 @@ export function AdminActivity() {
                     </td>
                     <td>{a.target}</td>
                     <td>
-                      <button
-                        className="table-text-button"
-                        aria-expanded={open === a.id}
+                      <Button
+                        small
+                        expanded={open === a.id}
                         onClick={() => setOpen(open === a.id ? "" : a.id)}
                       >
                         {open === a.id ? "Hide" : "Show"} details
-                      </button>
+                      </Button>
                     </td>
                     <td>{a.ip}</td>
                   </tr>

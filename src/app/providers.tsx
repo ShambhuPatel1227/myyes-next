@@ -3,6 +3,7 @@
 import { Suspense, useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { DemoProvider } from "@/components/myyes/context";
+import { useDark } from "@/components/myyes/theme";
 import { Toaster } from "@/components/ui/sonner";
 import { NavigationSync } from "@/lib/navigation";
 
@@ -16,8 +17,12 @@ export function Providers({ children }: { children: ReactNode }) {
           <NavigationSync />
         </Suspense>
         {children}
-        <Toaster richColors position="bottom-right" />
+        <Notices />
       </DemoProvider>
     </QueryClientProvider>
   );
 }
+
+const Notices = () => (
+  <Toaster richColors position="bottom-right" theme={useDark() ? "dark" : "light"} />
+);

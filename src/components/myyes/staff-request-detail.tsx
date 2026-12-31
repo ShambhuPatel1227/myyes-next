@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ChevronDown, LoaderCircle, TriangleAlert } from "lucide-react";
+import { ArrowLeft, ChevronDown, ClipboardCheck, LoaderCircle, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/platform";
 import {
@@ -34,6 +34,7 @@ import {
   subtypeLabel,
   TYPE_LABEL,
   type CorrectionField,
+  type PersonOutcome,
   type RequestPerson,
   type StaffRequestDetail,
 } from "@/domain/request-contract";
@@ -49,6 +50,7 @@ import { Problem, sentence } from "./staff-orders";
 import { Checklist, HeadcountApproval } from "./staff-request-work";
 import { RequestDue, StaffRequestStatus } from "./staff-requests";
 import { Loaded } from "./use-orders";
+import { SearchInput, Picker } from "./controls";
 
 /** `/admin/requests/AR-12` and the other request numbers. */
 export function StaffRequestPage({ id }: { id: string }) {
@@ -127,7 +129,7 @@ function Detail({ r, email }: { r: StaffRequestDetail; email: string }) {
       <header className="order-head">
         <div className="order-title">
           <div>
-            <h2>{r.subject}</h2>
+            <h1>{r.subject}</h1>
             <p>{[r.client.name, r.site?.name].filter(Boolean).join(" · ")}</p>
           </div>
           <div className="order-head-actions">
@@ -247,29 +249,36 @@ function Detail({ r, email }: { r: StaffRequestDetail; email: string }) {
           {r.type !== "question" && r.people.length > 0 && (
             <section className="order-card" aria-label="People">
               <h3>{r.type === "worker" ? "Requested workers" : "Associate"}</h3>
-              <dl className="request-grid">
-                {r.people.map((p) => (
-                  <div key={p.id}>
-                    <dt>
-                      {p.name} {p.associateId === null && <Badge tone="amber">Not matched</Badge>}
-                    </dt>
-                    <dd>
-                      {p.outcome && OUTCOMES[p.outcome]}
-                      {p.result && ` · ${p.result}`} {leavingFacts(p).join(" · ")}{" "}
+              <ul className="request-people">
+                {r.people.map((p) => {
+                  const facts = [p.result, ...leavingFacts(p)].filter(Boolean);
+                  return (
+                    <li key={p.id}>
+                      <div>
+                        <strong>{p.name}</strong>
+                        <span className="request-person-status">
+                          {p.outcome && (
+                            <Badge tone={OUTCOME_TONES[p.outcome]}>{OUTCOMES[p.outcome]}</Badge>
+                          )}
+                          {p.associateId === null && <Badge tone="amber">Not matched</Badge>}
+                        </span>
+                        {facts.length > 0 && <small>{facts.join(" · ")}</small>}
+                      </div>
                       {may("record_outcome") && (
-                        <button
-                          type="button"
-                          className="text-link"
+                        <Button
+                          small
                           disabled={change.isPending}
+                          label={`Record result for ${p.name}`}
                           onClick={() => open({ kind: "outcome", person: p })}
                         >
-                          Record result<span className="sr-only"> for {p.name}</span>
-                        </button>
+                          <ClipboardCheck size={14} aria-hidden="true" />
+                          Record result
+                        </Button>
                       )}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
+                    </li>
+                  );
+                })}
+              </ul>
             </section>
           )}
         </div>
@@ -305,6 +314,18 @@ function Detail({ r, email }: { r: StaffRequestDetail; email: string }) {
   );
 }
 
+/** The colour beside each result. The words carry the meaning; "available" is not yet a placement. */
+const OUTCOME_TONES: Record<PersonOutcome, string> = {
+  requested: "neutral",
+  contacted: "blue",
+  awaiting_response: "amber",
+  available: "blue",
+  unavailable: "neutral",
+  declined: "rose",
+  expected: "blue",
+  confirmed_assignment: "green",
+};
+
 const TITLES = {
   close: "Finish this request",
   decline: "Decline this request",
@@ -323,24 +344,20 @@ function OwnerPicker({ r, email, busy, act }: Part) {
     <>
       <label className="filter-field">
         <span>Owner</span>
-        <select
-          value={current?.id ?? ""}
+        <Picker
+          label="Owner"
+          value={String(current?.id ?? "")}
           disabled={busy || !owners.data}
-          onChange={(e) => {
-            const person = people.find((p) => p.id === Number(e.target.value));
+          placeholder="Unassigned"
+          onChange={(id) => {
+            const person = people.find((p) => p.id === Number(id));
             if (person) act(() => assignRequest(r, person.id), `Assigned to ${person.name}`);
           }}
-        >
-          {!current && <option value="">Unassigned</option>}
-          {current && !people.some((p) => p.id === current.id) && (
-            <option value={current.id}>{current.name}</option>
-          )}
-          {people.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
+          options={[
+            ...(current && !people.some((p) => p.id === current.id) ? [current] : []),
+            ...people,
+          ].map((p) => ({ value: String(p.id), label: p.name }))}
+        />
       </label>
       <Problem error={owners.error} />
     </>
@@ -521,7 +538,7 @@ function DialogEnd({
       <Problem error={error} />
       <div className="form-actions">
         <Button onClick={onClose}>Back</Button>
-        <Button primary type="submit" disabled={busy || !ready}>
+        <Button primary type="submit" disabled={!ready} busy={busy}>
           {busy ? "Saving…" : submit}
         </Button>
       </div>
@@ -720,26 +737,31 @@ function OutcomeForm({
           </p>
           <label>
             Find the associate
-            <input
-              type="search"
+            <SearchInput
+              label="Find the associate"
+              placeholder="Search by name"
               maxLength={100}
               value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
+              onChange={(value) => {
+                setSearch(value);
                 setMatch("");
               }}
             />
           </label>
           <label>
             Associate
-            <select value={match} onChange={(e) => setMatch(e.target.value)}>
-              <option value="">{found.isPending ? "Loading…" : "Not matched"}</option>
-              {(found.data ?? []).map((a) => (
-                <option key={a.id} value={a.id}>
-                  {[a.name, a.order?.title, a.site?.name].filter(Boolean).join(" · ")}
-                </option>
-              ))}
-            </select>
+            <Picker
+              value={match}
+              onChange={setMatch}
+              options={[
+                { value: "", label: found.isPending ? "Loading…" : "Not matched" },
+                ...(found.data ?? []).map((a) => ({
+                  value: String(a.id),
+                  label: a.name,
+                  note: [a.order?.title, a.site?.name].filter(Boolean).join(" · "),
+                })),
+              ]}
+            />
           </label>
           <Problem error={found.error} />
         </>

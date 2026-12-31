@@ -32,6 +32,7 @@ import { Owner, PriorityChip } from "./orders-shared";
 import { Button, Section } from "./primitives";
 import { OWNERS, Pages, Problem, sentence, STATES } from "./staff-orders";
 import { Loaded } from "./use-orders";
+import { SearchInput } from "./controls";
 
 export function StaffRequestStatus({ status }: { status: RequestStatus }) {
   const [label, tone] = STAFF_STATUS[status];
@@ -159,16 +160,13 @@ function StaffRequests() {
         </div>
       </div>
       <div className="orders-filters">
-        <label className="search-field">
-          <Search size={15} />
-          <input
-            aria-label="Search requests"
-            placeholder="Search number, subject, client or site"
-            maxLength={100}
-            value={f.q ?? ""}
-            onChange={(e) => filter({ q: e.target.value })}
-          />
-        </label>
+        <SearchInput
+          label="Search requests"
+          placeholder="Search number, subject, client or site"
+          value={f.q ?? ""}
+          onChange={(value) => filter({ q: value })}
+          maxLength={100}
+        />
         <Choose
           label="Type"
           value={filters.type ?? ""}
@@ -198,9 +196,7 @@ function StaffRequests() {
           <Button primary disabled={claim.isPending} onClick={() => claim.mutate(selected)}>
             <UserRoundCheck size={14} /> Assign to me
           </Button>
-          <button className="text-link" onClick={() => setPicked([])}>
-            Clear selection
-          </button>
+          <Button onClick={() => setPicked([])}>Clear selection</Button>
         </div>
       )}
       <Loaded query={list}>

@@ -37,7 +37,7 @@ export function ClientPages({ email }: { email: string }) {
   if (!chosen)
     return (
       <Section title="Client pages">
-        <Empty text="No clients yet." />
+        <Empty text="No clients yet." hint="" />
       </Section>
     );
   return (

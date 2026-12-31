@@ -14,6 +14,7 @@ import {
   type JobDraft,
 } from "@/domain/job-draft";
 import { Badge, Button } from "./primitives";
+import { DateInput } from "./controls";
 
 const usd = (n: number | null) => (n === null ? "—" : `$${n.toFixed(2)}`);
 
@@ -66,9 +67,20 @@ export function JobDraftPanel({
           ))}
         </select>
       );
+    if (f.kind === "date")
+      return (
+        <DateInput
+          id={common.id}
+          value={common.value}
+          disabled={common.disabled}
+          invalid={Boolean(problem)}
+          describedBy={common["aria-describedby"]}
+          onChange={(day) => onChange(f.key, day)}
+        />
+      );
     const input = (
       <input
-        type={f.kind === "date" ? "date" : "text"}
+        type="text"
         inputMode={f.kind === "number" ? "decimal" : undefined}
         autoComplete="off"
         {...common}

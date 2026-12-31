@@ -73,7 +73,7 @@ export function ApprovalRules() {
               />
               <span id="approval-limit-unit">associates need HR Director approval</span>
               {mayEdit && current.on && limit !== String(current.limit) && (
-                <Button type="submit" disabled={save.isPending}>
+                <Button type="submit" busy={save.isPending}>
                   Save
                 </Button>
               )}

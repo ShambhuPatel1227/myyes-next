@@ -16,6 +16,7 @@ import type { EndedEvent } from "@/api/platform";
 import type { User } from "@/domain/myyes";
 import { NOW, seedTickets, type Ticket } from "@/api/mock";
 import { seedAdmin, type AdminDb } from "@/api/admin-mock";
+import { DarkTheme } from "./theme";
 export interface SavedView {
   name: string;
   search: Record<string, unknown>;
@@ -153,72 +154,74 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const who = (area: "admin" | "client") =>
     (area === "admin" ? staffBase?.name : client?.name) ?? "System";
   return (
-    <Context.Provider
-      value={{
-        ui,
-        setUi,
-        client,
-        staff,
-        setClient,
-        setStaff,
-        forget,
-        dark,
-        setDark,
-        tickets,
-        setTickets,
-        company,
-        setCompany,
-        preview,
-        setPreview,
-        operational,
-        setOperational,
-        db,
-        setDb,
-        log: (area, action, target, details = {}, actor) => {
-          counter.current += 1;
-          const id = `AU-${600 + counter.current}`;
-          const clientId = db.clients.find((c) => c.name === company)?.id;
-          setDb((d) => ({
-            ...d,
-            audit: [
-              {
-                id,
-                at: NOW,
-                area,
-                who: actor ?? who(area),
-                action,
-                target,
-                ...(area === "client" && clientId ? { client: clientId } : {}),
-                details,
-                ip: "198.51.100.7",
-              },
-              ...d.audit,
-            ],
-          }));
-        },
-        notify: (area, clientName, text, to, person) => {
-          counter.current += 1;
-          const id = `N-${counter.current}`;
-          setDb((d) => ({
-            ...d,
-            notices: [
-              { id, area, client: clientName, text, to, at: NOW, ...(person ? { person } : {}) },
-              ...d.notices,
-            ],
-          }));
-        },
-        reset: () => {
-          if (preview || operational) setClient(null);
-          setTickets(seedTickets);
-          setDb(seedAdmin);
-          setPreview(false);
-          setOperational(false);
-          setUi((u) => ({ ...seedUi, failures: u.failures, density: u.density }));
-        },
-      }}
-    >
-      {children}
-    </Context.Provider>
+    <DarkTheme.Provider value={dark}>
+      <Context.Provider
+        value={{
+          ui,
+          setUi,
+          client,
+          staff,
+          setClient,
+          setStaff,
+          forget,
+          dark,
+          setDark,
+          tickets,
+          setTickets,
+          company,
+          setCompany,
+          preview,
+          setPreview,
+          operational,
+          setOperational,
+          db,
+          setDb,
+          log: (area, action, target, details = {}, actor) => {
+            counter.current += 1;
+            const id = `AU-${600 + counter.current}`;
+            const clientId = db.clients.find((c) => c.name === company)?.id;
+            setDb((d) => ({
+              ...d,
+              audit: [
+                {
+                  id,
+                  at: NOW,
+                  area,
+                  who: actor ?? who(area),
+                  action,
+                  target,
+                  ...(area === "client" && clientId ? { client: clientId } : {}),
+                  details,
+                  ip: "198.51.100.7",
+                },
+                ...d.audit,
+              ],
+            }));
+          },
+          notify: (area, clientName, text, to, person) => {
+            counter.current += 1;
+            const id = `N-${counter.current}`;
+            setDb((d) => ({
+              ...d,
+              notices: [
+                { id, area, client: clientName, text, to, at: NOW, ...(person ? { person } : {}) },
+                ...d.notices,
+              ],
+            }));
+          },
+          reset: () => {
+            if (preview || operational) setClient(null);
+            setTickets(seedTickets);
+            setDb(seedAdmin);
+            setPreview(false);
+            setOperational(false);
+            setUi((u) => ({ ...seedUi, failures: u.failures, density: u.density }));
+          },
+        }}
+      >
+        {children}
+      </Context.Provider>
+    </DarkTheme.Provider>
   );
 }
 export function useDemo() {

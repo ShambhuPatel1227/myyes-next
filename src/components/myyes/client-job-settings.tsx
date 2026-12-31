@@ -63,6 +63,7 @@ export function ClientJobSettings() {
                 <Settings key={client.id} id={client.id} email={email} />
               ) : (
                 <Empty
+                  hint=""
                   text={
                     list.length ? "Choose a client to see its settings." : "You cover no clients."
                   }

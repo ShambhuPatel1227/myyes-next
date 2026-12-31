@@ -52,6 +52,7 @@ import { toast } from "sonner";
 import { portalGroups, adminGroups } from "./nav";
 import { useNavMarker, usePageEnter, usePopIn } from "./motion";
 import { Wordmark } from "./logo";
+import { SearchInput } from "./controls";
 export { Wordmark };
 /** The portal has its own sign-in, so it gets its own tab and the console stays open. */
 export function ClientPortalLink({
@@ -129,9 +130,11 @@ export function Shell({ children, admin = false }: { children: ReactNode; admin?
       ? "Order workspace"
       : pathname.startsWith("/admin/requests")
         ? "Requests & Questions"
-        : pathname === "/portal/settings"
-          ? "Settings"
-          : "Dashboard");
+        : pathname === "/portal/headcount/release"
+          ? "Release & replace"
+          : pathname === "/portal/settings"
+            ? "Settings"
+            : "Dashboard");
   const ticketOnly = admin && !user.platformRole && user.role === "ticket_viewer";
   // Key the entrance on the resolved location: it changes when the new page has rendered.
   const shown = usePath();
@@ -760,19 +763,17 @@ export function Shell({ children, admin = false }: { children: ReactNode; admin?
         open={globalSearch}
         onClose={() => setGlobalSearch(false)}
       >
-        <label className="search-field">
-          <Search size={17} />
-          <input
-            autoFocus
-            placeholder={
-              admin
-                ? "Search clients, users, requests (ORD-1101, Q-1042) or pages"
-                : "Search pages, associates, orders, invoices or requests"
-            }
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </label>
+        <SearchInput
+          label={admin ? "Search your workspace" : "Search the portal"}
+          placeholder={
+            admin
+              ? "Search clients, users, requests (ORD-1101, Q-1042) or pages"
+              : "Search pages, associates, orders, invoices or requests"
+          }
+          value={query}
+          onChange={setQuery}
+          autoFocus
+        />
         <div className="search-results">
           {groups.map((g) => {
             const items = g.items.filter(

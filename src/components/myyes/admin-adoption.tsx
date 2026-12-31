@@ -25,6 +25,7 @@ import {
 } from "./admin-ui";
 import { useDemo } from "./context";
 import { Badge, Button, Section } from "./primitives";
+import { SearchInput, DateInput, Picker } from "./controls";
 
 const tones: Record<PortalStatus, string> = {
   Active: "green",
@@ -115,15 +116,12 @@ export function AdminAdoption() {
               onChange={(v) => set({ status: v || undefined })}
               options={[["", "All"], ...rank.map((s): [string, string] => [s, s])]}
             />
-            <label className="filter-field">
-              <span>Client</span>
-              <input
-                type="search"
-                placeholder="Search by name"
-                value={f.q ?? ""}
-                onChange={(e) => set({ q: e.target.value || undefined })}
-              />
-            </label>
+            <SearchInput
+              label="Search clients"
+              placeholder="Search clients by name"
+              value={f.q ?? ""}
+              onChange={(value) => set({ q: value || undefined })}
+            />
           </div>
         }
       >
@@ -246,16 +244,13 @@ function OfflineForm({ clients, onDone }: { clients: string[]; onDone: () => voi
     >
       <label>
         Client
-        <select
+        <Picker
           value={f.client}
-          aria-invalid={Boolean(errors.client)}
-          onChange={(e) => put({ client: e.target.value })}
-        >
-          <option value="">Choose a client</option>
-          {clients.map((c) => (
-            <option key={c}>{c}</option>
-          ))}
-        </select>
+          invalid={Boolean(errors.client)}
+          placeholder="Choose a client"
+          onChange={(client) => put({ client })}
+          options={clients.map((c) => ({ value: c, label: c }))}
+        />
         {wrong("client")}
       </label>
       <fieldset className="role-options">
@@ -288,12 +283,11 @@ function OfflineForm({ clients, onDone }: { clients: string[]; onDone: () => voi
       </label>
       <label>
         Date
-        <input
-          type="date"
+        <DateInput
           max={NOW.slice(0, 10)}
           value={f.at}
-          aria-invalid={Boolean(errors.at)}
-          onChange={(e) => put({ at: e.target.value })}
+          invalid={Boolean(errors.at)}
+          onChange={(day) => put({ at: day })}
         />
         {wrong("at")}
       </label>

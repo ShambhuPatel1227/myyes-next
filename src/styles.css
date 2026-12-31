@@ -205,7 +205,7 @@
   --success-soft: #ecfdf3;
   --warning: #b54708;
   --warning-soft: #fef6e7;
-  --danger: #d92d20;
+  --danger: #c4281c;
   --danger-soft: #fef3f2;
   --destructive: var(--danger);
   --blue: #004ea8;
@@ -230,6 +230,10 @@
   --shadow-floating: 0 24px 64px -16px rgb(0 20 50 / 0.3);
   --ease-out: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Every button, field, list and date box is this tall; rows in tables use the compact height. */
+  --control-h: 40px;
+  --control-h-compact: 32px;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%235b6472' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --r-sm: 4px;
   --r-md: 6px;
   --r-lg: 10px;
@@ -243,6 +247,8 @@
   --font-heading: "Avenir Next", Avenir, var(--font-nunito-sans), Roboto, Arial, sans-serif;
 }
 .dark {
+  color-scheme: dark;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23a3b2c6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --background: #07111f;
   --foreground: #eef3f9;
   --card: #0d1a2c;
@@ -763,24 +769,6 @@ textarea::placeholder {
   background: var(--primary-hover);
   color: var(--primary-foreground);
   border-color: var(--primary-hover);
-}
-.select-control {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  border: 1px solid var(--border);
-  background: var(--card);
-  border-radius: var(--r-md);
-  padding: 8px 10px;
-  min-height: 34px;
-}
-.select-control select {
-  border: 0;
-  appearance: none;
-  font-size: var(--fs-sm);
-  padding: 0;
-  max-width: 120px;
-  outline: none;
 }
 .scope-toolbar {
   display: flex;
@@ -1507,12 +1495,6 @@ textarea::placeholder {
   line-height: 1.7;
   color: var(--muted-foreground);
 }
-.myyes-dialog > button:last-child {
-  width: 30px;
-  height: 30px;
-  display: grid;
-  place-items: center;
-}
 .form-grid {
   display: flex;
   flex-direction: column;
@@ -1746,21 +1728,35 @@ textarea::placeholder {
 }
 .rating-placeholder {
   display: flex;
-  gap: 14px;
-  color: var(--muted-foreground);
-  padding: 15px;
-  border: 1px dashed var(--border);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
   border-radius: var(--r-md);
+  background: var(--card);
 }
-.rating-placeholder strong {
-  font-size: var(--fs-sm);
-  display: block;
+.rating-description {
+  display: flex;
+  align-items: center;
+  flex: 1 1 165px;
+  gap: 10px;
+  color: var(--foreground);
+  font-size: var(--fs-md);
 }
-.rating-placeholder a {
-  display: block;
-  color: var(--primary);
-  margin-top: 7px;
-  font-size: var(--fs-sm);
+.rating-symbol {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+}
+.rating-placeholder .action {
+  flex: 1 0 auto;
+  min-height: 36px;
 }
 .note {
   background: var(--muted);
@@ -1877,18 +1873,20 @@ textarea::placeholder {
 }
 .order-card-footer {
   display: flex;
-  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
   border-top: 1px solid var(--border);
   padding-top: 12px;
   font-size: var(--fs-xs);
   color: var(--muted-foreground);
 }
-.order-card-footer strong {
+.order-card-actions {
   display: flex;
-  gap: 7px;
-  color: var(--primary);
-  align-items: center;
-  font-weight: 550;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-inline-start: auto;
 }
 .table-text-button {
   border: 0;
@@ -5308,7 +5306,7 @@ button.kpi small {
   gap: 12px;
   flex-wrap: wrap;
 }
-.order-title h2 {
+.order-title :is(h1, h2) {
   font-family: var(--font-heading);
   font-size: 18px;
   letter-spacing: -0.2px;
@@ -5983,7 +5981,7 @@ button.kpi small {
 /* Buttons: one pair. Solid blue and a 1px outline; radius 4px; arrow slides; press settles. */
 .action {
   gap: 8px;
-  min-height: 38px;
+  min-height: var(--control-h);
   padding: 8px 16px;
   border: 1px solid var(--border-strong);
   border-radius: var(--r-sm);
@@ -6051,21 +6049,6 @@ button.kpi small {
   background-size: 100% 1px;
   gap: 9px;
 }
-.select-control {
-  min-height: 38px;
-  border-color: var(--border-strong);
-  border-radius: var(--r-sm);
-  padding: 8px 12px;
-  transition: border-color 0.2s var(--ease-out);
-}
-.select-control:hover {
-  border-color: var(--foreground);
-}
-.select-control select {
-  font-size: var(--fs-md);
-  max-width: 160px;
-  background: transparent;
-}
 
 /* Badges: status roles only; the mark colour never signals status. */
 .badge {
@@ -6102,7 +6085,7 @@ button.kpi small {
   margin-bottom: 24px;
 }
 .panel-heading {
-  padding: 20px 22px 14px;
+  padding: 20px 18px 14px;
   align-items: flex-start;
 }
 .panel-heading h2 {
@@ -6731,24 +6714,18 @@ button.kpi:hover {
   justify-content: flex-end;
 }
 .banner .action:not(.action-primary),
-.banner .select-control {
+.banner .period-control .picker-button {
   background: rgb(255 255 255 / 0.04);
   border-color: rgb(255 255 255 / 0.24);
   color: #ffffff;
 }
 .banner .action:not(.action-primary):hover,
-.banner .select-control:hover {
+.banner .period-control .picker-button:hover {
   background: rgb(255 255 255 / 0.08);
   border-color: #ffffff;
 }
-.banner .select-control svg {
+.banner .period-control .picker-button svg {
   color: var(--on-dark);
-}
-.banner .select-control select {
-  color: #ffffff;
-}
-.banner .select-control option {
-  color: initial;
 }
 .banner-stats {
   display: grid;
@@ -7163,10 +7140,10 @@ button.banner-stat:hover {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--muted-foreground);
-  padding: 11px 18px;
+  padding: 11px 14px;
 }
 .data-table td {
-  padding: 14px 18px;
+  padding: 14px;
   transition: background-color 0.2s var(--ease-out);
 }
 .data-table tr:hover td,
@@ -7602,7 +7579,7 @@ button.banner-stat:hover {
   box-shadow: none;
   padding: 24px;
 }
-.order-title h2 {
+.order-title :is(h1, h2) {
   font-size: 26px;
   font-weight: 700;
   letter-spacing: -0.02em;
@@ -7910,7 +7887,7 @@ button.banner-stat:hover {
 
 /* Touch screens: controls at least 44px tall. */
 @media (pointer: coarse) {
-  .myyes :is(.action, .icon-button, .chip, .segmented button, .nav-item, .select-control, select) {
+  .myyes :is(.action, .icon-button, .chip, .segmented button, .nav-item, .picker-button, select) {
     min-height: 44px;
   }
   .myyes .icon-button {
@@ -8586,12 +8563,6 @@ button.banner-stat:hover {
 .order-card .pipeline-nodes small {
   font-size: 10px;
 }
-.order-card-footer .table-text-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  white-space: nowrap;
-}
 @media (max-width: 1100px) {
   .order-card .pipeline-nodes {
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -8830,8 +8801,13 @@ table[aria-label="Recent order submissions"] .table-actions .action {
 /* ==========================================================================
    Design layer: client dashboard layout
    ========================================================================== */
+.period-control > .picker-control {
+  width: auto;
+  min-width: 150px;
+}
 .period-control {
   position: relative;
+  flex-wrap: wrap;
   display: inline-flex;
   gap: 8px;
   align-items: center;
@@ -9618,31 +9594,8 @@ table[aria-label="Recent order submissions"] .table-actions .action {
   display: grid;
   gap: 10px;
 }
-.picker-search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 12px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-sm);
-  color: var(--muted-foreground);
-}
-.picker-search:focus-within {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 18%, transparent);
-}
-.picker.invalid .picker-search {
+.picker.invalid .search-field {
   border-color: var(--danger);
-}
-.picker-search input {
-  flex: 1;
-  min-height: 40px;
-  border: 0;
-  outline: none;
-  background: transparent;
-  color: var(--foreground);
-  font: inherit;
-  font-size: var(--fs-sm);
 }
 .picker-list {
   display: grid;
@@ -9886,73 +9839,11 @@ table[aria-label="Recent order submissions"] .table-actions .action {
   color: var(--warning);
 }
 .orders-filters select,
-.orders-filters .choose-button {
+.orders-filters .picker-button {
   max-width: 220px;
 }
 .choose {
   position: relative;
-}
-.choose-button {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 160px;
-  min-height: 38px;
-  padding: 7px 10px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-sm);
-  background: var(--card);
-  color: var(--foreground);
-  font-size: var(--fs-md);
-  text-align: left;
-}
-.choose-button:hover,
-.choose-button[aria-expanded="true"] {
-  border-color: var(--muted-foreground);
-}
-.choose-button span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.choose-list {
-  position: absolute;
-  z-index: 40;
-  top: calc(100% + 4px);
-  left: 0;
-  min-width: 100%;
-  max-height: 280px;
-  overflow: auto;
-  margin: 0;
-  padding: 6px;
-  list-style: none;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--card);
-  box-shadow: var(--shadow-floating);
-}
-.choose-list button {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--foreground);
-  font-size: var(--fs-md);
-  text-align: left;
-}
-.choose-list button:hover,
-.choose-list button[aria-selected="true"] {
-  background: var(--secondary);
-}
-.choose-list button[aria-selected="true"] {
-  color: var(--primary);
-  font-weight: 600;
 }
 .orders-table th,
 .orders-table td {
@@ -11536,7 +11427,7 @@ table[aria-label="Recent order submissions"] .table-actions .action {
 .client-select-card h2,
 .associate-sheet h2,
 .report-cover h3,
-.order-title h2,
+.order-title :is(h1, h2),
 .intake-success h2 {
   font-weight: 700;
   letter-spacing: -0.015em;
@@ -12437,6 +12328,19 @@ a.question-order {
   flex-shrink: 0;
   accent-color: var(--primary);
 }
+.action.talent-rate {
+  min-width: 82px;
+  border-color: color-mix(in srgb, var(--primary) 32%, var(--card));
+  border-radius: var(--r-md);
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+  font-weight: 600;
+}
+.action.talent-rate:is(:hover, :focus-visible) {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
 .talent-score {
   display: inline-flex;
   align-items: center;
@@ -12509,4 +12413,818 @@ a.question-order {
   margin-right: auto;
   font-size: var(--fs-sm);
   font-weight: 600;
+}
+
+/* ==========================================================================
+   Design layer: shared controls (controls.tsx and Button)
+   One height, border, hover, focus and disabled look for every field in both portals.
+   ========================================================================== */
+:is(.myyes, .myyes-dialog)
+  :is(
+    select,
+    textarea,
+    .picker-button,
+    input:not([type="checkbox"], [type="radio"], [type="file"])
+  ) {
+  min-height: var(--control-h);
+  font-size: var(--fs-md);
+}
+:is(.myyes, .myyes-dialog) select:not(.location-view select) {
+  max-width: 100%;
+  padding: 7px 34px 7px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  appearance: none;
+  background: var(--card) var(--chevron) no-repeat right 10px center;
+  color: var(--foreground);
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition:
+    border-color 0.2s var(--ease-out),
+    box-shadow 0.2s var(--ease-out);
+}
+:is(.myyes, .myyes-dialog) .bulk-bar select {
+  background-color: rgb(255 255 255 / 0.08);
+  border-color: rgb(255 255 255 / 0.3);
+  color: #ffffff;
+}
+:is(.myyes, .myyes-dialog) :is(select, .picker-button):hover:not(:disabled) {
+  border-color: var(--muted-foreground);
+}
+:is(.myyes, .myyes-dialog)
+  :is(select, .picker-button, .date-input-box input):focus-visible:not(
+    .location-view select
+  ) {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 28%, transparent);
+}
+:is(.myyes, .myyes-dialog) :is(select, textarea, .picker-button, input):disabled {
+  background-color: var(--muted);
+  color: var(--muted-foreground);
+  opacity: 1;
+  cursor: not-allowed;
+}
+:is(.myyes, .myyes-dialog)
+  :is(select, textarea, .picker-button, .date-input-box input)[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.multi-select summary {
+  min-height: var(--control-h);
+  border-color: var(--border-strong);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-md);
+  font-weight: 400;
+}
+/* Inside table rows */
+:is(.myyes, .myyes-dialog)
+  .data-table
+  :is(select, input:not([type="checkbox"], [type="radio"], [type="file"])) {
+  min-height: var(--control-h-compact);
+  padding-block: 4px;
+  font-size: var(--fs-sm);
+}
+
+/* The line height decides the rest, so every one-line field ends up the same height. */
+:is(.myyes, .myyes-dialog)
+  :is(.form-grid, .intake-field, .question-form, .filter-field, .draft-field, .intake-pair)
+  input:not([type="checkbox"], [type="radio"], [type="file"], [type="search"], .picker-native) {
+  padding-block: 7px;
+  line-height: 1.5;
+}
+.intake-field > label {
+  display: block;
+}
+
+/* Fields that no other rule dresses. `:where` lets any class rule win. */
+:where(.myyes, .myyes-dialog) :where(textarea) {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+}
+.tracker-card > label[for^="approval-comment"] {
+  display: block;
+  margin: 14px 0 6px;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+.myyes-dialog.dark {
+  color: var(--foreground);
+}
+
+/* Buttons */
+.action {
+  white-space: nowrap;
+}
+.action-small,
+.data-table .action {
+  min-height: var(--control-h-compact);
+  padding: 4px 12px;
+  gap: 6px;
+  font-size: var(--fs-sm);
+}
+.action-small {
+  width: fit-content;
+}
+.action-danger {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--card));
+}
+.action-danger:hover:not(:disabled) {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+}
+.action-danger.action-primary {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #ffffff;
+}
+.dark .action-danger.action-primary {
+  color: #2b0705;
+}
+.action-danger.action-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 86%, #000000);
+}
+/* Disabled buttons keep a readable label instead of fading out. */
+.action:disabled,
+.action:disabled:hover {
+  background: var(--muted);
+  border-color: var(--border);
+  color: var(--muted-foreground);
+  opacity: 1;
+}
+.action[aria-busy="true"] > svg:not(.spin) {
+  display: none;
+}
+.row-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.sort-button {
+  min-height: 28px;
+}
+.pagination > .page-of:first-child {
+  margin-left: auto;
+}
+.inbox-list .pagination > .page-of,
+.picker-pages .page-of {
+  margin-left: 0;
+}
+:is(.myyes, .myyes-dialog) .pagination select {
+  width: auto;
+  min-height: var(--control-h-compact);
+  padding-block: 4px;
+}
+
+/* Search */
+.search-field {
+  position: relative;
+  width: 100%;
+  min-height: var(--control-h);
+  padding: 0 12px;
+}
+.search-field > svg {
+  flex-shrink: 0;
+}
+:is(.myyes, .myyes-dialog) .search-field input {
+  flex: 1;
+  min-width: 0;
+  min-height: calc(var(--control-h) - 2px);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  color: var(--foreground);
+  text-overflow: ellipsis;
+}
+.search-field input::-webkit-search-cancel-button {
+  display: none;
+}
+.search-clear {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  margin-right: -6px;
+  border-radius: var(--r-sm);
+  color: var(--muted-foreground);
+}
+.search-clear:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.table-toolbar {
+  padding-top: 14px;
+}
+.panel-heading + .table-toolbar {
+  padding-top: 0;
+}
+.table-toolbar {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+.table-toolbar:not(.endings-toolbar, .activity-filters) > :last-child:not(:first-child) {
+  margin-left: auto;
+}
+.picker .search-field {
+  flex: 0 0 auto;
+  max-width: 420px;
+}
+.form-grid .search-field,
+.myyes-dialog > .search-field {
+  flex: 0 0 auto;
+  max-width: none;
+}
+
+/* Popups of dates and lists. `position: fixed` with the place set in controls.tsx. */
+.control-popup {
+  position: fixed;
+  inset: auto;
+  z-index: 60;
+  margin: 0;
+  overflow: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--shadow-floating);
+  font-size: var(--fs-md);
+  font-weight: 400;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+/* Dates */
+.date-input {
+  display: grid;
+  gap: 5px;
+  width: 100%;
+  min-width: 150px;
+}
+.date-input-box {
+  position: relative;
+  display: block;
+}
+:is(.myyes, .myyes-dialog) .date-input-box input {
+  width: 100%;
+  padding: 7px 40px 7px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--card);
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+}
+.date-input-button {
+  position: absolute;
+  inset: 4px 4px 4px auto;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  border-radius: var(--r-sm);
+  color: var(--muted-foreground);
+}
+.date-input-button:hover:not(:disabled),
+.date-input-button[aria-expanded="true"] {
+  background: var(--secondary);
+  color: var(--primary);
+}
+.date-range {
+  display: flex;
+  gap: 8px;
+}
+.calendar {
+  width: 320px;
+  max-width: calc(100vw - 16px);
+  padding: 12px;
+}
+.calendar-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+:is(.myyes, .myyes-dialog) .calendar .calendar-head select {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  min-height: 34px;
+  padding: 4px 22px 4px 8px;
+  background-position: right 4px center;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.calendar-head .icon-button {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+}
+.calendar-grid [role="row"] {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.calendar-grid [role="columnheader"] {
+  padding: 6px 0;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  text-align: center;
+  color: var(--muted-foreground);
+}
+.calendar-grid button {
+  width: 100%;
+  min-height: 36px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  font-variant-numeric: tabular-nums;
+}
+.calendar-grid button.other {
+  color: var(--muted-foreground);
+}
+.calendar-grid button.between {
+  background: var(--secondary);
+}
+.calendar-grid button:hover:not(:disabled) {
+  border-color: var(--primary);
+}
+.calendar-grid button.today {
+  border-color: var(--primary);
+  font-weight: 700;
+}
+.calendar-grid button.selected {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 700;
+}
+.calendar-grid button:disabled {
+  opacity: 0.4;
+  text-decoration: line-through;
+}
+.calendar-foot {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+/* Lists */
+.picker-control {
+  position: relative;
+  width: 100%;
+  min-width: 150px;
+}
+.picker-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px 7px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--card);
+  color: var(--foreground);
+  font-weight: 400;
+  text-align: left;
+  transition:
+    border-color 0.2s var(--ease-out),
+    box-shadow 0.2s var(--ease-out);
+}
+.picker-button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.picker-button > svg {
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+}
+.picker-placeholder {
+  color: var(--muted-foreground);
+}
+/* Under the button, so the browser's "fill in this field" message points at the right place. */
+:is(.myyes, .myyes-dialog) .picker-control input.picker-native {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: -1;
+  width: 100%;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.picker-popup {
+  display: flex;
+  flex-direction: column;
+  max-width: min(420px, calc(100vw - 16px));
+  overflow: hidden;
+}
+.picker-popup:not(:popover-open) {
+  display: none;
+}
+.picker-find {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted-foreground);
+}
+:is(.myyes, .myyes-dialog) .picker-find input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  color: var(--foreground);
+}
+.picker-popup ul {
+  max-height: 300px;
+  min-height: 0;
+  margin: 0;
+  padding: 6px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  outline: none;
+  list-style: none;
+}
+.picker-popup ul:empty {
+  display: none;
+}
+.picker-popup li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 36px;
+  padding: 7px 10px;
+  border-radius: var(--r-sm);
+  color: var(--foreground);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.picker-popup li small {
+  display: block;
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+.picker-popup li.active {
+  background: var(--secondary);
+}
+.picker-popup li[aria-selected="true"] {
+  font-weight: 600;
+  color: var(--secondary-foreground);
+}
+.picker-popup li svg {
+  flex-shrink: 0;
+}
+.picker-popup .picker-none {
+  padding: 16px 12px;
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted-foreground);
+}
+.filter-field.choose .picker-control {
+  min-width: 160px;
+}
+
+/* Dialogs and drawers: one close button, and actions that stay in reach on long forms. */
+.dialog-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-sm);
+  color: var(--muted-foreground);
+}
+.dialog-close:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.dialog-close svg {
+  width: 18px;
+  height: 18px;
+}
+.myyes-dialog > h2,
+.associate-sheet > h2 {
+  padding-right: 40px;
+}
+
+/* Tables whose last column holds the row's buttons keep it in view. */
+.data-table.has-actions :is(th, td):last-child:not(.table-empty) {
+  position: sticky;
+  right: 0;
+  background: var(--card);
+  box-shadow: -1px 0 0 var(--border);
+}
+.data-table.has-actions thead th:last-child:not(.table-empty) {
+  z-index: 2;
+  background: var(--muted);
+}
+
+.data-table th:first-child,
+.data-table td:first-child {
+  padding-left: 18px;
+}
+.data-table .long-text {
+  min-width: 190px;
+  white-space: normal;
+}
+.panel > .associate-requests {
+  padding: 0 18px 14px;
+}
+.intake-field > .action {
+  width: fit-content;
+}
+
+/* The people on a request, each with its result and its action. */
+.request-people {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.request-people li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+}
+.request-people li:first-child {
+  border-top: 0;
+  padding-top: 4px;
+}
+.request-people li:last-child {
+  padding-bottom: 0;
+}
+.request-people li > div {
+  display: grid;
+  flex: 1 1 160px;
+  gap: 6px;
+  min-width: 0;
+}
+.request-people strong {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.request-people small {
+  font-size: var(--fs-xs);
+  color: var(--muted-foreground);
+}
+.request-person-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --control-h: 44px;
+    --control-h-compact: 40px;
+  }
+  /* Below 16px, phones zoom into a field when it is chosen. */
+  :is(.myyes, .myyes-dialog)
+    :is(select, textarea, input:not([type="checkbox"], [type="radio"], [type="file"])) {
+    font-size: 16px;
+  }
+  :is(.myyes, .myyes-dialog) .calendar .calendar-head select {
+    font-size: 16px;
+    font-weight: 500;
+  }
+  .dialog-close,
+  .search-clear {
+    width: 40px;
+    height: 40px;
+  }
+}
+@media (max-width: 760px) {
+  .search-field,
+  .filter-panel .search-field,
+  .orders-filters .search-field,
+  .table-toolbar .search-field {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+  .date-range {
+    flex: 1 1 100%;
+  }
+  .date-range > .filter-field {
+    flex: 1;
+    min-width: 0;
+  }
+  .date-range .date-input {
+    min-width: 0;
+  }
+  .request-people li > .action {
+    width: 100%;
+    justify-content: center;
+  }
+}
+.report-grid + .panel {
+  margin-top: 24px;
+}
+p + .section-label {
+  margin-top: 14px;
+}
+.adoption-filters {
+  align-items: flex-end;
+}
+.adoption-filters .search-field {
+  width: 260px;
+}
+
+/* On phones a row with its own buttons becomes a card, so the buttons never cover the person. */
+@media (max-width: 760px) {
+  .data-table.has-actions,
+  .data-table.has-actions tbody {
+    display: block;
+  }
+  .data-table.has-actions thead {
+    display: none;
+  }
+  .data-table.has-actions tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border);
+  }
+  .data-table.has-actions tbody td {
+    padding: 0;
+    border: 0;
+    background: none;
+    white-space: normal;
+  }
+  .data-table.has-actions tbody td:first-child,
+  .data-table.has-actions tbody td:last-child {
+    flex: 1 1 100%;
+  }
+  .data-table.has-actions tbody td:last-child:not(.table-empty) {
+    position: static;
+    box-shadow: none;
+  }
+  .data-table.has-actions .row-actions {
+    flex-wrap: wrap;
+  }
+  .data-table.has-actions .row-actions:empty {
+    display: none;
+  }
+  .data-table.has-actions tbody td:nth-child(4):not(:last-child)::before {
+    content: "Last sign in: ";
+    color: var(--muted-foreground);
+  }
+}
+
+/* Tablets: the top bar shortens its path and drops its extras, so the page never scrolls sideways. */
+.topbar .breadcrumb {
+  flex: 1;
+  min-width: 0;
+}
+.topbar .breadcrumb > :is(span, a, strong) {
+  white-space: nowrap;
+}
+.topbar .breadcrumb > strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.topbar-actions {
+  flex-shrink: 0;
+}
+@media (max-width: 1100px) {
+  .topbar .demo-pill,
+  .topbar .ask-button .badge {
+    display: none;
+  }
+  .topbar {
+    padding-inline: 24px;
+  }
+}
+@media (max-width: 900px) {
+  .topbar .breadcrumb > span,
+  .topbar .breadcrumb-parent {
+    display: none;
+  }
+}
+/* Keeps hidden labels inside the area that scrolls. */
+.table-scroll {
+  position: relative;
+}
+
+:is(.myyes, .myyes-dialog) .calendar .calendar-head select:last-of-type {
+  flex: 0 0 76px;
+}
+:is(.myyes, .myyes-dialog) :is(.search-field, .picker-find) input:focus-visible {
+  outline: none;
+}
+.picker-find:focus-within {
+  box-shadow: inset 0 -2px 0 var(--primary);
+}
+.metric-trend {
+  white-space: normal;
+}
+/* Phones: the assistant button keeps its name for screen readers and shows only its icon. */
+@media (max-width: 700px) {
+  .topbar .ask-button {
+    gap: 0;
+    padding-inline: 12px;
+    font-size: 0;
+  }
+}
+.admin-footer button,
+.section-toggle {
+  min-height: 28px;
+}
+
+/* Match the Site picker while retaining native form, keyboard and optgroup behavior. */
+@supports (appearance: base-select) and selector(select::picker(select)) {
+  :is(.myyes, .myyes-dialog) select:not([multiple]):not([size]),
+  select:not([multiple]):not([size])::picker(select) {
+    appearance: base-select;
+  }
+
+  /* Center the selected text with the chevron even in compact and sidebar controls. */
+  :is(.myyes, .myyes-dialog) select:not([multiple]):not([size]) {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  /* The trigger already has a chevron, either in its background or its wrapper. */
+  select:not([multiple]):not([size])::picker-icon {
+    display: none;
+  }
+
+  select:not([multiple]):not([size])::picker(select) {
+    box-sizing: border-box;
+    /* Prefer below the field when both directions fit. */
+    position-try-order: normal;
+    min-width: min(anchor-size(width), calc(100vw - 16px));
+    max-width: min(max(420px, anchor-size(width)), calc(100vw - 16px));
+    max-height: min(300px, calc(100dvh - 16px));
+    margin-block: 4px;
+    padding: 6px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-md);
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: var(--shadow-floating);
+    font-size: var(--fs-md);
+    font-weight: 400;
+    text-align: start;
+    text-transform: none;
+    letter-spacing: normal;
+  }
+
+  :is(.myyes, .myyes-dialog) select:not([multiple]):not([size]) option {
+    display: flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 7px 10px;
+    border-radius: var(--r-sm);
+    background: transparent;
+    color: var(--foreground);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+
+  select:not([multiple]):not([size]) option::checkmark {
+    order: 1;
+    margin-inline-start: auto;
+  }
+
+  :is(.myyes, .myyes-dialog) select:not([multiple]):not([size]) option:checked {
+    color: var(--secondary-foreground);
+    font-weight: 600;
+  }
+
+  :is(.myyes, .myyes-dialog) select:not([multiple]):not([size]) option:enabled:is(:hover, :focus-visible) {
+    background: var(--secondary);
+    outline: none;
+  }
+
+  :is(.myyes, .myyes-dialog) select:not([multiple]):not([size]) option:disabled {
+    color: var(--muted-foreground);
+    cursor: not-allowed;
+  }
 }

@@ -39,6 +39,7 @@ import { EndingsHistory } from "./terms-history";
 import { EndingDialog } from "./terms-review";
 import { RosterFreshness, RosterPreviewNotice } from "./use-headcount";
 import { Loaded, useOrderSites } from "./use-orders";
+import { SearchInput } from "./controls";
 
 const TITLE = "Terminations";
 const SUBTITLE = "Whose assignment ended, when and why.";
@@ -174,7 +175,7 @@ function Endings() {
           )}
         </Loaded>
       ) : (
-        <Empty text="Choose both dates to see the endings between them." />
+        <Empty text="Choose both dates to see the endings between them." hint="" />
       )}
       <EndingsHistory email={user.email} siteId={selected?.id} ready={sitesReady} />
       {dated && (
@@ -190,17 +191,13 @@ function Endings() {
           }
         >
           <div className="table-toolbar endings-toolbar">
-            <label className="search-field">
-              <Search size={16} />
-              <span className="sr-only">Search endings</span>
-              <input
-                type="search"
-                maxLength={200}
-                placeholder="Search name, position, reason or ID"
-                value={typed}
-                onChange={(e) => setTyped(e.target.value)}
-              />
-            </label>
+            <SearchInput
+              label="Search endings"
+              placeholder="Search name, position, reason or ID"
+              value={typed}
+              onChange={setTyped}
+              maxLength={200}
+            />
             <span className="roster-sort">
               <select
                 aria-label="Type"

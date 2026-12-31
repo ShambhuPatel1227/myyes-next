@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowUpRight, CalendarDays, ChevronDown, Download, Inbox } from "lucide-react";
+import { ArrowUpRight, CalendarDays, Download, Inbox, LoaderCircle } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { dateLabel, periodRange } from "@/domain/myyes";
 import { PERIODS, customRange, periodCode } from "@/domain/dashboard-layout";
 import { useNavigate, usePath, useSearch } from "@/lib/navigation";
+import { useDark } from "./theme";
 import { sectionFor } from "./nav";
 import { useCountUp } from "./motion";
+import { DateInput, Picker } from "./controls";
 export function Button({
   children,
   onClick,
@@ -18,6 +20,10 @@ export function Button({
   id,
   title,
   expanded,
+  small = false,
+  danger = false,
+  busy = false,
+  label,
 }: {
   children: ReactNode;
   onClick?: () => void;
@@ -29,17 +35,36 @@ export function Button({
   title?: string | undefined;
   /** For buttons that open a panel: its aria-expanded state. */
   expanded?: boolean | undefined;
+  /** For table rows and lists. */
+  small?: boolean;
+  /** For an action that takes something away. */
+  danger?: boolean;
+  /** Its request is running: shows a spinner and cannot be pressed again. */
+  busy?: boolean;
+  /** Its full name, when several buttons on the page show the same text. */
+  label?: string | undefined;
 }) {
   return (
     <button
       type={type}
+      aria-label={label}
+      aria-busy={busy || undefined}
       id={id}
       title={title}
       aria-expanded={expanded}
-      disabled={disabled}
+      disabled={disabled || busy}
       onClick={onClick}
-      className={`action ${primary ? "action-primary" : ""} ${className}`}
+      className={[
+        "action",
+        primary && "action-primary",
+        small && "action-small",
+        danger && "action-danger",
+        className,
+      ]
+        .filter(Boolean)
+        .join(" ")}
     >
+      {busy && <LoaderCircle size={15} className="spin" aria-hidden="true" />}
       {children}
     </button>
   );
@@ -60,9 +85,11 @@ export function Modal({
   onClose: () => void;
   wide?: boolean;
 }) {
+  // Dialogs open outside the page, so they need its theme themselves.
+  const dark = useDark();
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className={`myyes-dialog ${wide ? "wide" : ""}`}>
+      <DialogContent className={`myyes-dialog ${wide ? "wide" : ""} ${dark ? "dark" : ""}`}>
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription className="sr-only">
           {title} details and available actions
@@ -110,33 +137,24 @@ export function PeriodControl({ earliest }: { earliest?: string | undefined }) {
   }, [search.start, search.end]);
   const range = customRange(search.start, search.end);
   return (
-    <span className="period-control">
-      <label className="select-control">
-        <span className="sr-only">Activity period</span>
-        <select
-          id="dashboard-period"
-          value={period}
-          onChange={(e) => {
-            const code = e.target.value;
-            setOpen(code === "custom");
-            navigate({
-              to: ".",
-              search: (prev) => ({
-                ...prev,
-                period: code,
-                ...(code === "custom" ? {} : { start: undefined, end: undefined }),
-              }),
-            });
-          }}
-        >
-          {PERIODS.map(([code, label]) => (
-            <option key={code} value={code}>
-              {label}
-            </option>
-          ))}
-        </select>
-        <ChevronDown size={14} />
-      </label>
+    <div className="period-control">
+      <Picker
+        id="dashboard-period"
+        label="Activity period"
+        value={period}
+        options={PERIODS.map(([value, label]) => ({ value, label }))}
+        onChange={(code) => {
+          setOpen(code === "custom");
+          navigate({
+            to: ".",
+            search: (prev) => ({
+              ...prev,
+              period: code,
+              ...(code === "custom" ? {} : { start: undefined, end: undefined }),
+            }),
+          });
+        }}
+      />
       {period === "custom" && (
         <span className="custom-dates">
           <button
@@ -152,23 +170,23 @@ export function PeriodControl({ earliest }: { earliest?: string | undefined }) {
             <span className="custom-dates-panel" role="group" aria-label="Choose dates">
               <label>
                 From
-                <input
+                <DateInput
                   id="custom-start"
-                  type="date"
+
                   value={from}
                   min={earliest}
                   max={to || undefined}
-                  onChange={(e) => setFrom(e.target.value)}
+                  onChange={setFrom}
                 />
               </label>
               <label>
                 To
-                <input
+                <DateInput
                   id="custom-end"
-                  type="date"
+
                   value={to}
                   min={from || earliest}
-                  onChange={(e) => setTo(e.target.value)}
+                  onChange={setTo}
                 />
               </label>
               <button
@@ -190,7 +208,7 @@ export function PeriodControl({ earliest }: { earliest?: string | undefined }) {
           )}
         </span>
       )}
-    </span>
+    </div>
   );
 }
 export function PeriodLine() {
@@ -230,14 +248,21 @@ export function Metric({
     </div>
   );
 }
-export function Empty({ text = "No results for this range." }: { text?: string }) {
+export function Empty({
+  text = "No results for this range.",
+  hint = "Try another view or adjust your filters.",
+}: {
+  text?: string;
+  /** What to do next; "" when there is nothing to change. */
+  hint?: string;
+}) {
   return (
     <div className="empty-state">
       <div className="empty-icon" aria-hidden="true">
         <Inbox size={20} />
       </div>
       <h3>{text}</h3>
-      <p>Try another view or adjust your filters.</p>
+      {hint && <p>{hint}</p>}
     </div>
   );
 }

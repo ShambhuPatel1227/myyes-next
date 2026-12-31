@@ -47,6 +47,7 @@ import {
   download,
   useFilters,
 } from "./admin-ui";
+import { SearchInput, DateInput } from "./controls";
 
 type Ask = Parameters<typeof Confirm>[0]["ask"];
 const about =
@@ -94,15 +95,12 @@ function ClientDirectory() {
       </AdminHeading>
       <Section title="Client directory" action={<Badge>{rows.length} clients</Badge>}>
         <div className="table-toolbar">
-          <label className="search-field">
-            <Search size={16} />
-            <input
-              aria-label="Search clients"
-              placeholder="Search by name or Avionté ID"
-              value={search}
-              onChange={(e) => set({ q: e.target.value })}
-            />
-          </label>
+          <SearchInput
+            label="Search clients"
+            placeholder="Search by name or Avionté ID"
+            value={search}
+            onChange={(value) => set({ q: value })}
+          />
           {mayExport && (
             <Button
               onClick={() => {
@@ -149,6 +147,7 @@ function ClientDirectory() {
                         ? `${c.name} portal users will not be able to sign in.`
                         : `${c.name} portal users will be able to sign in again.`,
                       action: c.isActive ? "Deactivate" : "Activate",
+                      danger: c.isActive,
                       run: () => {
                         void setStaffClientActive(c.id, !c.isActive).then(() => {
                           void refresh();
@@ -685,13 +684,10 @@ function ClientDetail({ id }: { id: number }) {
                 </label>
                 <label>
                   Contract start
-                  <input
-                    type="date"
+                  <DateInput
                     disabled={!draft}
                     value={c.contractStart ?? ""}
-                    onChange={(e) =>
-                      draft && setDraft({ ...draft, contractStart: e.target.value || null })
-                    }
+                    onChange={(day) => draft && setDraft({ ...draft, contractStart: day || null })}
                   />
                 </label>
                 <label>

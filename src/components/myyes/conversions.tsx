@@ -23,6 +23,7 @@ import { Drawer } from "./admin-ui";
 import { Badge, Button, Empty, PageHeading } from "./primitives";
 import { RosterFreshness, RosterPreviewNotice, useRosterUser } from "./use-headcount";
 import { Loaded, useOrderSites } from "./use-orders";
+import { DateInput } from "./controls";
 
 /** `/portal/conversions`: who is close to the hours after which hiring them is free. */
 export function ConversionWatchlist() {
@@ -50,7 +51,10 @@ export function ConversionWatchlist() {
             <>
               <RosterFreshness at={data.lastUpdated} failed={data.updateFailed} />
               {data.limit === null ? (
-                <Empty text="Your agreement does not set hours after which hiring an associate is free. Ask YES about converting someone." />
+                <Empty
+                  text="Your agreement does not set hours after which hiring an associate is free. Ask YES about converting someone."
+                  hint=""
+                />
               ) : (
                 <Watchlist
                   limit={data.limit}
@@ -309,13 +313,12 @@ function ConversionForm({
     >
       <label>
         Effective date
-        <input
-          type="date"
+        <DateInput
           min={today}
           value={effective}
-          aria-invalid={past}
-          aria-describedby="conversion-date-help"
-          onChange={(e) => setEffective(e.target.value)}
+          invalid={past}
+          describedBy="conversion-date-help"
+          onChange={setEffective}
         />
         <small id="conversion-date-help" className="field-help" aria-live="polite">
           {past
@@ -358,7 +361,7 @@ function ConversionForm({
       )}
       <div className="form-actions">
         <Button onClick={onDone}>Cancel</Button>
-        <Button primary type="submit" disabled={past || sending.isPending}>
+        <Button primary type="submit" disabled={past} busy={sending.isPending}>
           <Send size={14} />
           {sending.isPending ? "Sending…" : "Send to YES"}
         </Button>

@@ -494,7 +494,7 @@ function MessageForm({
       )}
       <div className="form-actions">
         {onCancel && <Button onClick={onCancel}>Cancel</Button>}
-        <Button primary type="submit" disabled={!message.trim() || sending.isPending}>
+        <Button primary type="submit" disabled={!message.trim()} busy={sending.isPending}>
           <Send size={14} />
           {sending.isPending ? "Sending…" : button}
         </Button>

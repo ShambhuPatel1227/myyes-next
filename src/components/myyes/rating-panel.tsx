@@ -84,25 +84,29 @@ export function RatingPanel({
     <section aria-label="Client Rating">
       <h3>Client Rating</h3>
       <div className="rating-placeholder">
-        <Star size={20} fill={rating.score === null ? "none" : "currentColor"} />
-        <div>
-          <strong>
-            {rating.score === null
-              ? "No rating yet"
-              : `${rating.score.toFixed(1)} of 5${rating.tier ? ` · ${tierLabel(rating.tier)}` : ""}`}
-          </strong>
-          {rating.raters > 0 && (
-            <small>
-              From {rating.raters} {rating.raters === 1 ? "person" : "people"} at your company
-              {rating.raters === 1 && ". A second rating confirms the tier."}
-            </small>
-          )}
-          {canRate && !open && (
-            <button type="button" className="text-link" onClick={() => setOpen(true)}>
-              {rating.categories.some((c) => c.mine) ? "Change your rating" : "Rate this associate"}
-            </button>
-          )}
+        <div className="rating-description">
+          <span className="rating-symbol" aria-hidden="true">
+            <Star size={18} fill={rating.score === null ? "none" : "currentColor"} />
+          </span>
+          <div>
+            <strong>
+              {rating.score === null
+                ? "No rating yet"
+                : `${rating.score.toFixed(1)} of 5${rating.tier ? ` · ${tierLabel(rating.tier)}` : ""}`}
+            </strong>
+            {rating.raters > 0 && (
+              <small>
+                From {rating.raters} {rating.raters === 1 ? "person" : "people"} at your company
+                {rating.raters === 1 && ". A second rating confirms the tier."}
+              </small>
+            )}
+          </div>
         </div>
+        {canRate && !open && (
+          <Button primary small onClick={() => setOpen(true)}>
+            {rating.categories.some((c) => c.mine) ? "Change your rating" : "Rate this associate"}
+          </Button>
+        )}
       </div>
       {open ? (
         <form
@@ -152,7 +156,7 @@ export function RatingPanel({
           )}
           <div className="form-actions">
             <Button onClick={close}>Cancel</Button>
-            <Button primary type="submit" disabled={save.isPending}>
+            <Button primary type="submit" busy={save.isPending}>
               {save.isPending ? "Saving…" : "Save rating"}
             </Button>
           </div>

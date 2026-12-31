@@ -42,6 +42,7 @@ import { useDemo } from "./context";
 import { Badge, Button, Empty, Modal, Section } from "./primitives";
 import { AdminHeading, Choose, Confirm, Kpis, Tabs, useFilters } from "./admin-ui";
 import { useLeaveGuard } from "./use-leave-guard";
+import { SearchInput } from "./controls";
 
 type Ask = Parameters<typeof Confirm>[0]["ask"];
 const TYPE_LABELS: Record<UserType, string> = { staff: "YES staff", client: "Client users" };
@@ -173,15 +174,12 @@ function Workspace({
       />
       {tab !== "clients" && (
         <div className="filter-panel">
-          <label className="search-field">
-            <Search size={15} />
-            <input
-              aria-label="Search roles"
-              placeholder="Search roles"
-              value={f.q ?? ""}
-              onChange={(e) => set({ q: e.target.value })}
-            />
-          </label>
+          <SearchInput
+            label="Search roles"
+            placeholder="Search roles"
+            value={f.q ?? ""}
+            onChange={(value) => set({ q: value })}
+          />
           <Choose
             label="For"
             value={f.type ?? (tab === "matrix" ? "staff" : "")}
@@ -240,7 +238,7 @@ function Workspace({
             />
           ) : (
             <Section title="No roles yet">
-              <Empty text="Add a role to choose what it can do." />
+              <Empty text="Add a role to choose what it can do." hint="" />
             </Section>
           )}
         </div>
@@ -478,15 +476,12 @@ function RoleDetail({
         </div>
       )}
       <div className="table-tools">
-        <label className="search-field">
-          <Search size={15} />
-          <input
-            aria-label="Search modules and permissions"
-            placeholder="Search modules and permissions"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </label>
+        <SearchInput
+          label="Search modules and permissions"
+          placeholder="Search modules and permissions"
+          value={query}
+          onChange={setQuery}
+        />
         {!readOnly && (
           <>
             <Button
@@ -883,7 +878,7 @@ function RoleForm({
       )}
       <div className="form-actions">
         <Button onClick={onClose}>Cancel</Button>
-        <Button primary type="submit" disabled={save.isPending}>
+        <Button primary type="submit" busy={save.isPending}>
           {save.isPending ? "Saving…" : role ? "Save role" : "Add role"}
         </Button>
       </div>

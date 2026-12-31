@@ -2,16 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
-import {
-  ArrowDown,
-  ArrowUp,
-  ChevronLeft,
-  ChevronRight,
-  Download,
-  Heart,
-  Search,
-  Users,
-} from "lucide-react";
+import { ArrowDown, ArrowUp, Download, Heart, Search, Users } from "lucide-react";
 import { toast } from "sonner";
 import { exportRoster, rosterOptions } from "@/api/headcount";
 import {
@@ -32,6 +23,7 @@ import { SavedViews } from "./extras";
 import { Badge, Button, Empty, PageHeading, Section } from "./primitives";
 import { RosterFreshness, RosterPreviewNotice, useRosterUser } from "./use-headcount";
 import { initials, Loaded, useOrderSites } from "./use-orders";
+import { SearchInput, PageControls } from "./controls";
 
 /** `/portal/headcount`: everyone on assignment at the client now. */
 export function Headcount() {
@@ -190,17 +182,13 @@ function Roster() {
         }
       >
         <div className="table-toolbar">
-          <label className="search-field">
-            <Search size={16} />
-            <span className="sr-only">Search associates</span>
-            <input
-              type="search"
-              maxLength={200}
-              placeholder="Search associates, positions or IDs"
-              value={typed}
-              onChange={(e) => setTyped(e.target.value)}
-            />
-          </label>
+          <SearchInput
+            label="Search associates"
+            placeholder="Search associates, positions or IDs"
+            value={typed}
+            onChange={setTyped}
+            maxLength={200}
+          />
           <Button onClick={() => show({ view: favorites ? undefined : "favorites" })}>
             <Heart size={15} fill={favorites ? "currentColor" : "none"} />
             {favorites ? "Show everyone" : "Show favorites"}
@@ -254,29 +242,7 @@ function Roster() {
 export function Pages({ page, last }: { page: number; last: number }) {
   const navigate = useNavigate();
   const go = (to: number) => navigate({ to: ".", search: (prev) => ({ ...prev, page: to }) });
-  return (
-    <>
-      <span>
-        Page {page} of {last}
-      </span>
-      <button
-        className="icon-button"
-        aria-label="Previous page"
-        disabled={page <= 1}
-        onClick={() => go(Math.min(page - 1, last))}
-      >
-        <ChevronLeft size={16} />
-      </button>
-      <button
-        className="icon-button"
-        aria-label="Next page"
-        disabled={page >= last}
-        onClick={() => go(page + 1)}
-      >
-        <ChevronRight size={16} />
-      </button>
-    </>
-  );
+  return <PageControls page={page} last={last} onPage={go} />;
 }
 
 /** Sorting without the table's headings, which phones do not show. */

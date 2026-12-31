@@ -19,6 +19,7 @@ import {
 } from "@/domain/settings";
 import { useDemo } from "./context";
 import { Button, Metric, Section } from "./primitives";
+import { DateInput, Picker } from "./controls";
 
 const timeLabel = (iso: string) =>
   `${dateLabel(iso)} · ${new Intl.DateTimeFormat("en-US", {
@@ -206,18 +207,15 @@ export function ActivityLog() {
   return (
     <Section title="Activity log">
       <div className="table-toolbar activity-filters">
-        <select
-          aria-label="User"
+        <Picker
+          label="User"
           value={search.user ?? ""}
-          onChange={(e) => set({ user: e.target.value || undefined, page: undefined })}
-        >
-          <option value="">All Users</option>
-          {people.map((u) => (
-            <option key={u.id} value={u.id}>
-              {u.first} {u.last}
-            </option>
-          ))}
-        </select>
+          onChange={(user) => set({ user: user || undefined, page: undefined })}
+          options={[
+            { value: "", label: "All Users" },
+            ...people.map((u) => ({ value: u.id, label: `${u.first} ${u.last}` })),
+          ]}
+        />
         <select
           aria-label="Action"
           value={search.action ?? ""}
@@ -230,21 +228,19 @@ export function ActivityLog() {
           ))}
         </select>
         <label>
-          <span className="sr-only">Start date</span>
-          <input
-            type="date"
-            aria-label="Start date"
+          <span>From</span>
+          <DateInput
+            label="Start date"
             value={search.start ?? ""}
-            onChange={(e) => set({ start: e.target.value || undefined, page: undefined })}
+            onChange={(day) => set({ start: day || undefined, page: undefined })}
           />
         </label>
         <label>
-          <span className="sr-only">End date</span>
-          <input
-            type="date"
-            aria-label="End date"
+          <span>To</span>
+          <DateInput
+            label="End date"
             value={search.end ?? ""}
-            onChange={(e) => set({ end: e.target.value || undefined, page: undefined })}
+            onChange={(day) => set({ end: day || undefined, page: undefined })}
           />
         </label>
         {!search.start && !search.end && <small className="muted">Last 30 days</small>}

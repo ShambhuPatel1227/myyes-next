@@ -39,7 +39,7 @@ Each person then lands on the first page their role can open. There is no local 
 | `src/app`                             | Routes. Pages are thin: metadata plus one screen component |
 | `src/components/myyes`                | The screens and the shell                                  |
 | `src/domain`                          | Business rules as pure functions, with tests in `src/test` |
-| `src/api`                             | Platform service and local business data               |
+| `src/api`                             | Platform service and local business data                   |
 | `src/lib/navigation.tsx`, `search.ts` | Links, typed URL filters and the unsaved-form warning      |
 | `src/proxy.ts`                        | Redirects from older addresses                             |
 
@@ -55,3 +55,14 @@ Source: `Brand Guidelines 2024 Style Guide YES.pdf`.
   until YES supplies a licensed Avenir web font (see `src/app/fonts.ts`).
 - The logo is `public/images/yes-mark.png`, drawn by `LogoMark`. Never redraw or restyle it.
 - Green, amber and red are for status only.
+
+## Shared controls
+
+Use these instead of new markup, so both portals keep one look:
+
+- `components/myyes/controls.tsx`: `SearchInput`, `DateInput` and `DateRange` (typed as MM/DD/YYYY, values
+  stay `YYYY-MM-DD`), `Picker` (a list with search from nine options on), `PageControls`.
+- `components/myyes/primitives.tsx`: `Button` (`primary`, `small` for rows, `danger`, `busy`), `Badge`,
+  `Modal`, `Empty`. `admin-ui.tsx`: `Choose` (a labelled filter), `DataTable`, `Drawer`, `Confirm`.
+- Short fixed lists stay a plain `<select>`; the shared rules at the end of `src/styles.css` dress it.
+  Heights come from `--control-h` and `--control-h-compact`.

@@ -58,6 +58,7 @@ import { Badge, Button, Empty, Metric, Modal, PageHeading, Section } from "./pri
 import { RatingPanel, useRefreshRatings } from "./rating-panel";
 import { RosterFreshness, RosterPreviewNotice } from "./use-headcount";
 import { Loaded, useOrderSites } from "./use-orders";
+import { SearchInput } from "./controls";
 
 const TITLE = "Talent Ratings";
 const SUBTITLE = "Recognize great associates, and ask the best ones back.";
@@ -287,17 +288,13 @@ function SearchBox({ label, placeholder }: { label: string; placeholder: string 
     return () => window.clearTimeout(id);
   }, [typed, search.q, navigate]);
   return (
-    <label className="search-field">
-      <Search size={16} />
-      <span className="sr-only">{label}</span>
-      <input
-        type="search"
-        maxLength={200}
-        placeholder={placeholder}
-        value={typed}
-        onChange={(e) => setTyped(e.target.value)}
-      />
-    </label>
+    <SearchInput
+      label={label}
+      placeholder={placeholder}
+      value={typed}
+      onChange={setTyped}
+      maxLength={200}
+    />
   );
 }
 
@@ -509,7 +506,7 @@ function Favorites({ pool }: { pool: Pool }) {
     <Loaded query={favorites}>
       {({ items }) =>
         items.length === 0 ? (
-          <Empty text="No favorites yet. Add an associate with the heart icon." />
+          <Empty text="No favorites yet. Add an associate with the heart icon." hint="" />
         ) : (
           <>
             <div className="table-scroll">
@@ -540,7 +537,7 @@ function Favorites({ pool }: { pool: Pool }) {
                         {pool.access.favorite ? (
                           <button
                             type="button"
-                            className="text-link"
+                            className={p.note ? "text-link" : "action action-small"}
                             aria-label={`${p.note ? "Edit" : "Add"} note for ${p.name}`}
                             onClick={(e) => {
                               e.stopPropagation();
@@ -622,7 +619,7 @@ function NoteDialog({
         )}
         <div className="form-actions">
           <Button onClick={onClose}>Cancel</Button>
-          <Button primary type="submit" disabled={save.isPending}>
+          <Button primary type="submit" busy={save.isPending}>
             {save.isPending ? "Saving…" : "Save note"}
           </Button>
         </div>
@@ -802,7 +799,14 @@ const Position = ({ of }: { of: Talent }) => (
 const Score = ({ of, canRate }: { of: Talent; canRate: boolean }) => (
   <td data-label="Rating">
     {of.score === null ? (
-      <span className={canRate ? "text-link" : "muted"}>{canRate ? "Rate" : "Not rated"}</span>
+      canRate ? (
+        // The row opens the associate, where the rating form is.
+        <Button small className="talent-rate" label={`Rate ${of.name}`}>
+          <Star size={15} fill="currentColor" aria-hidden="true" /> Rate
+        </Button>
+      ) : (
+        <span className="muted">Not rated</span>
+      )
     ) : (
       <>
         <span className="talent-score">

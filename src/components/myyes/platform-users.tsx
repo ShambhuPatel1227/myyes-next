@@ -1,14 +1,16 @@
 "use client";
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
+import { KeyRound, Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/api/platform";
 import { rolesOptions } from "@/api/roles";
 import type { SessionArea } from "@/domain/platform-contract";
 import { can } from "@/domain/myyes";
 import { useDemo } from "./context";
-import { AdminHeading, DataTable } from "./admin-ui";
-import { Button, Section, Modal } from "./primitives";
+import { AdminHeading, Confirm, DataTable, when } from "./admin-ui";
+import { SearchInput, PageControls, Picker } from "./controls";
+import { Badge, Button, Section, Modal } from "./primitives";
 
 interface Account {
   id: number;
@@ -20,6 +22,16 @@ interface Account {
   status: string;
   lastLoginAt: string | null;
 }
+
+const PAGE_SIZE = 25;
+const STATUS_TONES: Record<string, string> = { active: "green", invited: "amber" };
+/** What each account action is called, and what it does to the person. */
+const ACTIONS = {
+  activate: ["Activate account", "will be able to sign in again."],
+  deactivate: ["Deactivate account", "will be signed out and will not be able to sign in."],
+  "force-logout": ["Force logout", "will be signed out everywhere and can sign in again."],
+  "resend-invite": ["Resend invite", "will get a new invite link."],
+} as const;
 
 export function PlatformUsers({
   staff = false,
@@ -58,7 +70,7 @@ export function PlatformUsers({
     queryFn: () =>
       api<{ items: Account[]; total: number }>(
         area,
-        `/users?userType=${type}&page=${page}&pageSize=25&search=${encodeURIComponent(search)}${companyId ? "&clientId=" + companyId : ""}`,
+        `/users?userType=${type}&page=${page}&pageSize=${PAGE_SIZE}&search=${encodeURIComponent(search)}${companyId ? "&clientId=" + companyId : ""}`,
       ),
     retry: false,
   });
@@ -76,9 +88,16 @@ export function PlatformUsers({
     },
     onError: (e) => toast.error(e.message),
   });
-  const action = (user: Account, name: string) => {
-    if (window.confirm(`${name.replaceAll("-", " ")} for ${user.email}?`))
-      save.mutate({ path: `/users/${user.id}/${name}` });
+  const [ask, setAsk] = useState<ComponentProps<typeof Confirm>["ask"]>(null);
+  const action = (user: Account, name: keyof typeof ACTIONS) => {
+    const [label, body] = ACTIONS[name];
+    setAsk({
+      title: label,
+      body: `${user.firstName} ${user.lastName} (${user.email}) ${body}`,
+      action: label,
+      danger: name === "deactivate",
+      run: () => save.mutate({ path: `/users/${user.id}/${name}` }),
+    });
   };
   if (company && !companyId)
     return (
@@ -89,6 +108,7 @@ export function PlatformUsers({
     );
   return (
     <>
+      <Confirm ask={ask} onClose={() => setAsk(null)} />
       {access && edit && scope.data && (
         <AccountScope
           account={access}
@@ -110,24 +130,27 @@ export function PlatformUsers({
         action={
           create ? (
             <Button primary onClick={() => select("new")}>
+              <Plus size={16} aria-hidden="true" />
               {staff ? "Add staff" : "Invite user"}
             </Button>
           ) : undefined
         }
       >
-        <div className="form-grid">
-          <label>
-            Search
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-              placeholder="Name or email"
-            />
-          </label>
+        <div className="table-toolbar">
+          <SearchInput
+            label={staff ? "Search staff" : "Search users"}
+            placeholder="Search by name or email"
+            value={search}
+            onChange={(value) => {
+              setSearch(value);
+              setPage(1);
+            }}
+          />
+          {users.data && (
+            <span className="muted" role="status">
+              {users.data.total} {users.data.total === 1 ? "account" : "accounts"}
+            </span>
+          )}
         </div>
         {users.error ? (
           <p className="form-error" role="alert">
@@ -137,10 +160,11 @@ export function PlatformUsers({
           <>
             <DataTable
               label={title}
+              actions
+              empty={search ? "No accounts match your search." : "No accounts yet."}
               head={[
-                "Name",
-                "Email",
-                staff ? "Role" : "Client / role",
+                "User",
+                staff || portal || company ? "Role" : "Client / role",
                 "Status",
                 "Last sign in",
                 "Actions",
@@ -148,22 +172,53 @@ export function PlatformUsers({
               rows={users.data.items.map((u) => ({
                 key: String(u.id),
                 cells: [
-                  u.firstName + " " + u.lastName,
-                  u.email,
-                  [scope.data?.clients.find((c) => c.id === u.clientId)?.name, u.role.name]
+                  <span className="cell-two" key="user">
+                    <strong>{u.firstName + " " + u.lastName}</strong>
+                    <small>{u.email}</small>
+                  </span>,
+                  [
+                    !portal &&
+                      !company &&
+                      scope.data?.clients.find((c) => c.id === u.clientId)?.name,
+                    u.role.name,
+                  ]
                     .filter(Boolean)
                     .join(" · "),
-                  u.status,
-                  u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : "—",
-                  <div className="heading-actions" key={u.id}>
+                  <Badge key="status" tone={STATUS_TONES[u.status] ?? "neutral"}>
+                    {u.status.charAt(0).toUpperCase() + u.status.slice(1)}
+                  </Badge>,
+                  when(u.lastLoginAt),
+                  <div className="row-actions" key="actions">
                     {edit && u.email !== actor.email && (
                       <>
-                        <Button onClick={() => select(u)}>Edit</Button>
-                        <Button disabled={!scope.data} onClick={() => setAccess(u)}>
+                        <Button small label={`Edit ${u.email}`} onClick={() => select(u)}>
+                          <Pencil size={13} aria-hidden="true" />
+                          Edit
+                        </Button>
+                        <Button
+                          small
+                          label={`Access for ${u.email}`}
+                          disabled={!scope.data}
+                          onClick={() => setAccess(u)}
+                        >
+                          <KeyRound size={13} aria-hidden="true" />
                           Access
                         </Button>
+                        {u.status === "active" && (
+                          <Button
+                            small
+                            label={`Force logout ${u.email}`}
+                            disabled={save.isPending}
+                            onClick={() => action(u, "force-logout")}
+                          >
+                            Force logout
+                          </Button>
+                        )}
                         {u.status !== "invited" && (
                           <Button
+                            small
+                            danger={u.status === "active"}
+                            label={`${u.status === "active" ? "Deactivate" : "Activate"} ${u.email}`}
                             disabled={save.isPending}
                             onClick={() =>
                               action(u, u.status === "active" ? "deactivate" : "activate")
@@ -172,18 +227,15 @@ export function PlatformUsers({
                             {u.status === "active" ? "Deactivate" : "Activate"}
                           </Button>
                         )}
-                        {u.status === "active" && (
-                          <Button
-                            disabled={save.isPending}
-                            onClick={() => action(u, "force-logout")}
-                          >
-                            Force logout
-                          </Button>
-                        )}
                       </>
                     )}
                     {create && u.status === "invited" && (
-                      <Button disabled={save.isPending} onClick={() => action(u, "resend-invite")}>
+                      <Button
+                        small
+                        label={`Resend invite to ${u.email}`}
+                        disabled={save.isPending}
+                        onClick={() => action(u, "resend-invite")}
+                      >
                         Resend invite
                       </Button>
                     )}
@@ -191,18 +243,20 @@ export function PlatformUsers({
                 ],
               }))}
             />
-            <div className="form-actions">
-              <Button disabled={page === 1} onClick={() => setPage(page - 1)}>
-                Previous
-              </Button>{" "}
-              Page {page}{" "}
-              <Button disabled={page * 25 >= users.data.total} onClick={() => setPage(page + 1)}>
-                Next
-              </Button>
-            </div>
+            {(page > 1 || users.data.total > PAGE_SIZE) && (
+              <div className="pagination">
+                <PageControls
+                  page={page}
+                  last={Math.max(1, Math.ceil(users.data.total / PAGE_SIZE))}
+                  onPage={setPage}
+                />
+              </div>
+            )}
           </>
         ) : (
-          <p>Loading accounts…</p>
+          <p className="table-empty" role="status">
+            Loading accounts…
+          </p>
         )}
       </Section>
       {selected && (current ? edit : create) && (
@@ -244,14 +298,15 @@ export function PlatformUsers({
             {!current && !staff && !portal && !company && (
               <label>
                 Client
-                <select name="clientId" required defaultValue="">
-                  <option value="">Choose client</option>
-                  {scope.data?.clients.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                <Picker
+                  name="clientId"
+                  required
+                  placeholder="Choose client"
+                  options={(scope.data?.clients ?? []).map((c) => ({
+                    value: String(c.id),
+                    label: c.name,
+                  }))}
+                />
               </label>
             )}
             <label>
@@ -274,9 +329,12 @@ export function PlatformUsers({
             {(roles.error || scope.error) && (
               <p role="alert">{roles.error?.message ?? scope.error?.message}</p>
             )}
-            <Button primary type="submit" disabled={save.isPending}>
-              Save
-            </Button>
+            <div className="form-actions">
+              <Button onClick={() => select(null)}>Cancel</Button>
+              <Button primary type="submit" busy={save.isPending}>
+                Save
+              </Button>
+            </div>
           </form>
         </Modal>
       )}
@@ -475,9 +533,12 @@ function AccountScope({
             <summary>Effective permissions</summary>
             {detail.data?.permissions.join(", ") || "None"}
           </details>
-          <Button primary type="submit" disabled={save.isPending}>
-            Save access
-          </Button>
+          <div className="form-actions">
+            <Button onClick={close}>Cancel</Button>
+            <Button primary type="submit" busy={save.isPending}>
+              Save access
+            </Button>
+          </div>
         </form>
       )}
     </Modal>

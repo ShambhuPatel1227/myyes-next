@@ -28,6 +28,7 @@ import { useDemo } from "./context";
 import { PageHeading, Button, Badge, Section, Modal, PeriodControl, Metric } from "./primitives";
 import { SimpleBar } from "./charts";
 import { toast } from "sonner";
+import { DateInput } from "./controls";
 export function Invoices() {
   const data = useWorkspace();
   const demo = useDemo();
@@ -313,7 +314,12 @@ export function RequestModal({
           </select>
         </label>
         <label>
-          Subject*
+          <span>
+            Subject{" "}
+            <span className="req" aria-hidden="true">
+              *
+            </span>
+          </span>
           <input
             required
             value={subject}
@@ -338,8 +344,13 @@ export function RequestModal({
               </select>
             </label>
             <label>
-              Effective date*
-              <input type="date" required />
+              <span>
+                Effective date{" "}
+                <span className="req" aria-hidden="true">
+                  *
+                </span>
+              </span>
+              <DateInput required />
             </label>
           </>
         )}
@@ -355,7 +366,12 @@ export function RequestModal({
           </select>
         </label>
         <label>
-          Details*
+          <span>
+            Details{" "}
+            <span className="req" aria-hidden="true">
+              *
+            </span>
+          </span>
           <textarea
             required
             maxLength={2000}

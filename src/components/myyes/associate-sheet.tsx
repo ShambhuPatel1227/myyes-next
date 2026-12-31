@@ -50,7 +50,7 @@ export function AssociateSheet() {
             "Associate details"}
         </SheetDescription>
         {missing ? (
-          <Empty text="This associate is not in the headcount you can see." />
+          <Empty text="This associate is not in the headcount you can see." hint="" />
         ) : (
           <Loaded query={person}>{(a) => <Details key={a.id} a={a} email={email} />}</Loaded>
         )}
@@ -309,7 +309,7 @@ function Notes({
               {save.error.message}
             </p>
           )}
-          <Button type="submit" disabled={!note.trim() || save.isPending}>
+          <Button type="submit" disabled={!note.trim()} busy={save.isPending}>
             {save.isPending ? "Saving…" : "Save Note"}
           </Button>
         </form>

@@ -25,6 +25,7 @@ import { Button, Empty, PageHeading } from "./primitives";
 import { useLeaveGuard } from "./use-leave-guard";
 import { initials, Loaded, useOrderSites, useOrderUser } from "./use-orders";
 import { RequestPreviewNotice, useRequestUser, useSendRequest } from "./use-requests";
+import { DateInput } from "./controls";
 
 /** `/portal/orders/$id/release`: let people on an order go and ask for replacements in one step. */
 export function OrderReleasePage({ id }: { id: string }) {
@@ -39,6 +40,9 @@ export function OrderReleasePage({ id }: { id: string }) {
     </>
   );
 }
+
+const TITLE = "Release & replace";
+const SUBTITLE = "Tell YES who is leaving and whether you need someone in their place.";
 
 /** `/portal/headcount/release?associate=`: the same for one person, chosen in Headcount. */
 export function AssociateReleasePage() {
@@ -58,7 +62,13 @@ export function AssociateReleasePage() {
       {id ? (
         <Release from={{ associateId: id }} />
       ) : (
-        <Empty text="Open an associate in Headcount to release them." />
+        <>
+          <PageHeading title={TITLE} subtitle={SUBTITLE} />
+          <Empty
+            text="Open an associate in Headcount to release them."
+            hint="Choose the associate, then Release & replace."
+          />
+        </>
       )}
     </>
   );
@@ -75,21 +85,21 @@ function Release({ from }: { from: { orderKey: string } | { associateId: number 
   });
   return (
     <>
-      <PageHeading
-        title="Release & replace"
-        subtitle="Tell YES who is leaving and whether you need someone in their place."
-      />
+      <PageHeading title={TITLE} subtitle={SUBTITLE} />
       {previewing ? (
         <RequestPreviewNotice />
       ) : !allowed ? (
-        <Empty text="Your access does not include this request. Ask your company administrator." />
+        <Empty
+          text="Your access does not include this request. Ask your company administrator."
+          hint=""
+        />
       ) : (
         <Loaded query={options}>
           {(o) =>
             o.people.length ? (
               <ReleaseForm o={o} only={"associateId" in from && o.people.length === 1} />
             ) : (
-              <Empty text="No one is working on this order right now." />
+              <Empty text="No one is working on this order right now." hint="" />
             )
           }
         </Loaded>
@@ -305,13 +315,13 @@ function ReleaseForm({ o, only }: { o: ReleaseOptions; only: boolean }) {
                   />
                 </Field>
                 <Field id="release-by" label="Needed by" required error={errors["neededBy"]}>
-                  <input
+                  <DateInput
                     id="release-by"
-                    type="date"
+
                     min={today}
                     value={f.neededBy}
-                    aria-invalid={Boolean(errors["neededBy"])}
-                    onChange={(e) => set({ neededBy: e.target.value })}
+                    invalid={Boolean(errors["neededBy"])}
+                    onChange={(day) => set({ neededBy: day })}
                   />
                 </Field>
                 {asksShift(chosen) && (
@@ -345,7 +355,7 @@ function ReleaseForm({ o, only }: { o: ReleaseOptions; only: boolean }) {
           <small>YES will contact the associates and end their assignments.</small>
           <div>
             <Button onClick={back}>Cancel</Button>
-            <Button primary type="submit" disabled={sending.pending}>
+            <Button primary type="submit" busy={sending.pending}>
               <Send size={15} />
               {sending.pending ? "Sending…" : replacing ? "Release & replace" : "Release"}
             </Button>
@@ -385,12 +395,12 @@ function Leaving({
     <div className="intake-grid leaving" role="group" aria-label={p.name}>
       <h4>{p.name}</h4>
       <Field id={id("last")} label="Last day worked" required error={errors[id("last")]}>
-        <input
+        <DateInput
           id={id("last")}
-          type="date"
+
           value={value.lastDay}
-          aria-invalid={Boolean(errors[id("last")])}
-          onChange={(e) => onChange({ lastDay: e.target.value })}
+          invalid={Boolean(errors[id("last")])}
+          onChange={(day) => onChange({ lastDay: day })}
         />
       </Field>
       <Field id={id("reason")} label="Reason" required error={errors[id("reason")]}>

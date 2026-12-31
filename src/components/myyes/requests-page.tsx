@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Clock, Plus, Search, Send } from "lucide-react";
+import { Clock, Plus, Search, Send } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/platform";
 import { replyToRequest, requestListOptions, requestOptions, requestsKey } from "@/api/requests";
@@ -27,6 +27,7 @@ import { Link, useNavigate, useSearch } from "@/lib/navigation";
 import { Badge, Button, Empty, PageHeading } from "./primitives";
 import { initials, Loaded, stamp, useOrderSites } from "./use-orders";
 import { RequestPreviewNotice, useRequestUser } from "./use-requests";
+import { SearchInput, PageControls } from "./controls";
 
 /** An open conversation reads itself again, so an answer from YES appears without a reload. */
 const REFRESH_MS = 60_000;
@@ -50,6 +51,12 @@ export function Requests() {
     refetchInterval: REFRESH_MS,
   });
   const open = requestKey(search.ticket);
+  const [typed, setTyped] = useState(search.q ?? "");
+  const [sent, setSent] = useState(search.q);
+  if (sent !== search.q) {
+    setSent(search.q);
+    setTyped(search.q ?? "");
+  }
   const set = (patch: Record<string, string | number | undefined>) =>
     navigate({ to: ".", search: (prev) => ({ ...prev, ...patch }) });
   const first = list.data?.items[0]?.key;
@@ -80,22 +87,20 @@ export function Requests() {
               className="request-search"
               onSubmit={(e) => {
                 e.preventDefault();
-                const q = String(new FormData(e.currentTarget).get("q") ?? "").trim();
-                set({ q: q || undefined, page: undefined });
+                set({ q: typed.trim() || undefined, page: undefined });
               }}
             >
-              <label className="search-field">
-                <Search size={16} />
-                <span className="sr-only">Search by subject or number</span>
-                <input
-                  key={search.q ?? ""}
-                  name="q"
-                  type="search"
-                  maxLength={100}
-                  placeholder="Search by subject or number"
-                  defaultValue={search.q ?? ""}
-                />
-              </label>
+              <SearchInput
+                label="Search by subject or number"
+                placeholder="Search by subject or number"
+                maxLength={100}
+                value={typed}
+                onChange={(value) => {
+                  setTyped(value);
+                  // The clear button takes the filter off too, without a second step.
+                  if (!value && search.q) set({ q: undefined, page: undefined });
+                }}
+              />
               <Button type="submit">Apply</Button>
             </form>
             <nav className="tabs" aria-label="Filter requests">
@@ -135,25 +140,11 @@ export function Requests() {
                     {items.length === 0 && <Empty text="No requests match this view." />}
                     {(pages > 1 || filters.page > 1) && (
                       <div className="pagination" aria-label="Request pages">
-                        <button
-                          className="icon-button"
-                          aria-label="Previous"
-                          disabled={filters.page <= 1}
-                          onClick={() => set({ page: Math.min(filters.page - 1, pages) })}
-                        >
-                          <ChevronLeft size={16} />
-                        </button>
-                        <span>
-                          Page {filters.page} of {pages}
-                        </span>
-                        <button
-                          className="icon-button"
-                          aria-label="Next"
-                          disabled={filters.page >= pages}
-                          onClick={() => set({ page: filters.page + 1 })}
-                        >
-                          <ChevronRight size={16} />
-                        </button>
+                        <PageControls
+                          page={filters.page}
+                          last={pages}
+                          onPage={(page) => set({ page })}
+                        />
                       </div>
                     )}
                   </>
@@ -184,7 +175,9 @@ function OpenRequest({ id, email }: { id: string; email: string }) {
   const request = useQuery({ ...requestOptions(email, id), refetchInterval: REFRESH_MS });
   // The platform answers the same for a request that is missing and one from somebody else.
   if (request.error instanceof ApiError && request.error.status === 404)
-    return <Empty text="Request not found. Only the person who sent a request can open it." />;
+    return (
+      <Empty text="Request not found. Only the person who sent a request can open it." hint="" />
+    );
   return <Loaded query={request}>{(r) => <Detail r={r} email={email} />}</Loaded>;
 }
 
@@ -412,7 +405,7 @@ function Reply({ r, email }: { r: Request; email: string }) {
       )}
       <div>
         <span>{message.length}/2000</span>
-        <Button primary type="submit" disabled={!message.trim() || send.isPending}>
+        <Button primary type="submit" disabled={!message.trim()} busy={send.isPending}>
           <Send size={14} />
           {send.isPending ? "Sending…" : "Send reply"}
         </Button>

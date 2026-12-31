@@ -16,6 +16,7 @@ import {
   Table2,
   Timer,
   UserRoundCheck,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { NOW } from "@/api/mock";
@@ -45,7 +46,7 @@ import { useDemo } from "./context";
 import { useRequisitions } from "./use-data";
 import { SavedViews, SlaDashboard } from "./extras";
 import { Badge, Button, Modal } from "./primitives";
-import { AdminHeading, Choose, Field, Kpis, useFilters, when } from "./admin-ui";
+import { AdminHeading, Choose, Kpis, useFilters, when } from "./admin-ui";
 import { OrderDetail } from "./admin-order-detail";
 import {
   DueBadge,
@@ -66,6 +67,7 @@ import {
   useOrders,
   type DialogKind,
 } from "./orders-shared";
+import { SearchInput, DateRange } from "./controls";
 
 /** A saved view replaces the whole address, so it has to name this list. */
 const samplePresets = presets.map((p) => ({
@@ -561,16 +563,13 @@ export function OrdersPage({ switcher }: { switcher: ReactNode }) {
         </div>
       </div>
       <div className="orders-filters" role="search" aria-label="Filters">
-        <label className="search-field">
-          <Search size={15} />
-          <input
-            ref={searchBox}
-            aria-label="Search requests"
-            placeholder="Search number, subject, client or requester"
-            value={f.q ?? ""}
-            onChange={(e) => set({ q: e.target.value })}
-          />
-        </label>
+        <SearchInput
+          label="Search requests"
+          placeholder="Search number, subject, client or requester"
+          value={f.q ?? ""}
+          onChange={(value) => set({ q: value })}
+          inputRef={searchBox}
+        />
         <Choose
           label="Type"
           value={f.kind ?? ""}
@@ -616,9 +615,10 @@ export function OrdersPage({ switcher }: { switcher: ReactNode }) {
           More filters
         </button>
         {activeFilters > 0 && (
-          <button className="text-link" onClick={() => only({})}>
+          <Button small onClick={() => only({})}>
+            <X size={14} aria-hidden="true" />
             Clear {activeFilters} filter{activeFilters === 1 ? "" : "s"}
-          </button>
+          </Button>
         )}
         <span className="orders-count">
           {rows.length} {rows.length === 1 ? "request" : "requests"}
@@ -656,16 +656,13 @@ export function OrdersPage({ switcher }: { switcher: ReactNode }) {
             onChange={(v) => set({ type: v })}
             options={[["", "All"], ...orderTypes]}
           />
-          <Field label="Submitted from">
-            <input
-              type="date"
-              value={f.from ?? ""}
-              onChange={(e) => set({ from: e.target.value })}
-            />
-          </Field>
-          <Field label="Submitted to">
-            <input type="date" value={f.to ?? ""} onChange={(e) => set({ to: e.target.value })} />
-          </Field>
+          <DateRange
+            labels={["Submitted from", "Submitted to"]}
+            from={f.from}
+            to={f.to}
+            onFrom={(from) => set({ from })}
+            onTo={(to) => set({ to })}
+          />
         </div>
       )}
       {picked.length > 0 && (
@@ -691,9 +688,7 @@ export function OrdersPage({ switcher }: { switcher: ReactNode }) {
           <Button onClick={() => setDialog({ kind: "note", orders: picked })}>
             Add internal note
           </Button>
-          <button className="text-link" onClick={() => setSelected([])}>
-            Clear selection
-          </button>
+          <Button onClick={() => setSelected([])}>Clear selection</Button>
         </div>
       )}
       {view === "inbox" && (

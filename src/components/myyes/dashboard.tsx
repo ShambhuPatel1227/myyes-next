@@ -519,7 +519,7 @@ export function Dashboard() {
             </div>
           ))}
           {shown.length === 0 && (
-            <Empty text="No widgets on your dashboard. Choose Customize to add some." />
+            <Empty text="No widgets on your dashboard. Choose Customize to add some." hint="" />
           )}
         </div>
       )}

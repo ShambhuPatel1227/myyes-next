@@ -69,7 +69,7 @@ export default function CustomGrid({
             </button>
             {views[l.id] ?? (
               <Section title={title}>
-                <Empty text="This widget is unavailable for your account." />
+                <Empty text="This widget is unavailable for your account." hint="" />
               </Section>
             )}
           </div>

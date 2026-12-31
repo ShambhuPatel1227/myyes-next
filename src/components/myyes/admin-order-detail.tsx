@@ -568,24 +568,19 @@ function Detail({ order: o, full }: { order: OrderView; full: boolean }) {
                 <dd>
                   {o.assignee || "Unassigned"}{" "}
                   {t && can_.claim && (
-                    <button
-                      className="table-text-button"
+                    <Button
+                      small
                       disabled={off}
                       title={why}
                       onClick={() => run((v) => ops.claim(o, v))}
                     >
                       Claim
-                    </button>
+                    </Button>
                   )}
                   {t && can_.assign && !can_.claim && (
-                    <button
-                      className="table-text-button"
-                      disabled={off}
-                      title={why}
-                      onClick={() => setDialog("assign")}
-                    >
+                    <Button small disabled={off} title={why} onClick={() => setDialog("assign")}>
                       Reassign
-                    </button>
+                    </Button>
                   )}
                 </dd>
               </div>

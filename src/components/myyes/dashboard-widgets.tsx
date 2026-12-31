@@ -222,7 +222,7 @@ export function useWidgetViews(stats: {
           ))}
         </div>
       ) : (
-        <Empty text="No open orders." />
+        <Empty text="No open orders." hint="" />
       ),
       <Link className="text-link" to="/portal/orders">
         View all orders <ArrowUpRight size={14} />

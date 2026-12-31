@@ -16,7 +16,10 @@ export function useRosterUser() {
 }
 
 export const RosterPreviewNotice = () => (
-  <Empty text="Associates are only shown to the client's own users, not in a staff preview." />
+  <Empty
+    text="Associates are only shown to the client's own users, not in a staff preview."
+    hint=""
+  />
 );
 
 /** When the roster was copied, and a warning while newer data cannot be loaded. */

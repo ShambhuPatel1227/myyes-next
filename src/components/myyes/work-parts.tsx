@@ -9,6 +9,7 @@ import { useDemo } from "./context";
 import { Badge, Button, Modal } from "./primitives";
 import { useFilters } from "./admin-ui";
 import { READ_ONLY, Rel, useOrderOps } from "./orders-shared";
+import { Picker } from "./controls";
 
 /** Runs a write with the version the screen loaded; a successful write moves to the next one. */
 export type Run = (fn: (expected: number) => boolean) => void;
@@ -223,27 +224,18 @@ export function OwnerSelect({ o, run, off }: { o: OrderView; run: Run; off: bool
     <div className={`owner-select ${o.assignee ? "" : "unowned"}`}>
       <label>
         Owner
-        <select
+        <Picker
           value={o.assignee}
           disabled={disabled}
-          onChange={(e) => run((v) => ops.assign(o, e.target.value, "", v))}
-        >
-          <option value="" disabled>
-            Unassigned
-          </option>
-          {options.map((n) => (
-            <option key={n}>{n}</option>
-          ))}
-        </select>
+          placeholder="Unassigned"
+          onChange={(name) => run((v) => ops.assign(o, name, "", v))}
+          options={options.map((n) => ({ value: n, label: n }))}
+        />
       </label>
       {!disabled && o.assignee !== me && people.includes(me) && (
-        <button
-          type="button"
-          className="table-text-button"
-          onClick={() => run((v) => ops.assign(o, me, "", v))}
-        >
+        <Button small onClick={() => run((v) => ops.assign(o, me, "", v))}>
           Assign to me
-        </button>
+        </Button>
       )}
     </div>
   );

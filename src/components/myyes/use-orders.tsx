@@ -29,7 +29,7 @@ export function useOrderSites() {
 }
 
 export const PreviewNotice = () => (
-  <Empty text="Orders are only shown to the client's own users, not in a staff preview." />
+  <Empty text="Orders are only shown to the client's own users, not in a staff preview." hint="" />
 );
 
 /** The content once it has arrived, or what is happening instead. */

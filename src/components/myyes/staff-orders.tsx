@@ -37,6 +37,7 @@ import { useDemo } from "./context";
 import { Owner, PriorityChip } from "./orders-shared";
 import { Button, Section } from "./primitives";
 import { Loaded } from "./use-orders";
+import { SearchInput, PageControls } from "./controls";
 
 export function RequestStatusPill({ status }: { status: RequestStatus }) {
   const [label, tone] = REQUEST_STATUS[status];
@@ -148,15 +149,7 @@ export function Pages({
   if (pages === 1 && page === 1) return null;
   return (
     <div className="pagination">
-      <span>
-        Page {page} of {pages}
-      </span>
-      <Button disabled={page <= 1 || busy} onClick={() => onPage(Math.min(page - 1, pages))}>
-        Previous
-      </Button>
-      <Button disabled={page >= pages || busy} onClick={() => onPage(page + 1)}>
-        Next
-      </Button>
+      <PageControls page={page} last={pages} busy={busy} onPage={onPage} />
     </div>
   );
 }
@@ -243,16 +236,13 @@ function OrderList() {
         </div>
       </div>
       <div className="orders-filters">
-        <label className="search-field">
-          <Search size={15} />
-          <input
-            aria-label="Search orders"
-            placeholder="Search number, title, client or site"
-            maxLength={100}
-            value={f.q ?? ""}
-            onChange={(e) => filter({ q: e.target.value })}
-          />
-        </label>
+        <SearchInput
+          label="Search orders"
+          placeholder="Search number, title, client or site"
+          value={f.q ?? ""}
+          onChange={(value) => filter({ q: value })}
+          maxLength={100}
+        />
         <Choose
           label="Client"
           value={client?.name ?? ""}
@@ -272,9 +262,7 @@ function OrderList() {
           <Button primary disabled={claim.isPending} onClick={() => claim.mutate(selected)}>
             <UserRoundCheck size={14} /> Assign to me
           </Button>
-          <button className="text-link" onClick={() => setPicked([])}>
-            Clear selection
-          </button>
+          <Button onClick={() => setPicked([])}>Clear selection</Button>
         </div>
       )}
       <Loaded query={list}>
@@ -537,7 +525,7 @@ function Answer({ id, email, again }: { id: number; email: string; again: boolea
       <Problem error={sending.error} />
       <div className="composer-foot">
         <small>The client sees this answer on the order.</small>
-        <Button primary type="submit" disabled={!message.trim() || sending.isPending}>
+        <Button primary type="submit" disabled={!message.trim()} busy={sending.isPending}>
           {sending.isPending ? "Sending…" : "Send answer"}
         </Button>
       </div>

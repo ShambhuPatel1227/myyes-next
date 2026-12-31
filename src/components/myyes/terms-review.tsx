@@ -227,7 +227,7 @@ function ReviewForm({
       )}
       <div className="form-actions">
         <Button onClick={onClose}>Cancel</Button>
-        <Button primary type="submit" disabled={save.isPending}>
+        <Button primary type="submit" busy={save.isPending}>
           {save.isPending ? "Saving…" : "Save review"}
         </Button>
       </div>

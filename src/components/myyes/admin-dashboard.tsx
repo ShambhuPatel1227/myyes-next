@@ -22,6 +22,7 @@ import { useOrders } from "./orders-shared";
 import { Badge, Banner, Button, Modal, Section } from "./primitives";
 import { SimpleBar, axisTick, chartMotion, gridProps, tooltipProps } from "./charts";
 import { Choose, Confirm, DataTable, Kpis, scopeClients, useFilters, when } from "./admin-ui";
+import { DateInput, Picker } from "./controls";
 
 export function AdminDashboard() {
   const demo = useDemo();
@@ -596,32 +597,26 @@ export function AnnouncementModal({ open, onClose }: { open: boolean; onClose: (
           {a.target === "Specific Clients" && (
             <label>
               Client
-              <select value={target} onChange={(e) => setA({ ...a, client: e.target.value })}>
-                {demo.db.clients.map((c) => (
-                  <option key={c.id}>{c.name}</option>
-                ))}
-              </select>
+              <Picker
+                value={target}
+                onChange={(client) => setA({ ...a, client })}
+                options={demo.db.clients.map((c) => ({ value: c.name, label: c.name }))}
+              />
             </label>
           )}
         </div>
         <div className="form-row">
           <label>
             Starts
-            <input
-              type="date"
-              required
-              value={a.starts}
-              onChange={(e) => setA({ ...a, starts: e.target.value })}
-            />
+            <DateInput required value={a.starts} onChange={(day) => setA({ ...a, starts: day })} />
           </label>
           <label>
             Expires
-            <input
-              type="date"
+            <DateInput
               required
               min={a.starts}
               value={a.expires}
-              onChange={(e) => setA({ ...a, expires: e.target.value })}
+              onChange={(day) => setA({ ...a, expires: day })}
             />
           </label>
         </div>

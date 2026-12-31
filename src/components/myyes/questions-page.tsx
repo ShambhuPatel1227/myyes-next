@@ -13,6 +13,7 @@ import { Badge, Button, Empty, PageHeading, Section } from "./primitives";
 import { useLeaveGuard } from "./use-leave-guard";
 import { Loaded, stamp, useOrderSites } from "./use-orders";
 import { RequestPreviewNotice, useRequestUser, useSendRequest } from "./use-requests";
+import { Picker } from "./controls";
 
 type Fields = { subject: string; category: string; message: string };
 
@@ -57,7 +58,12 @@ export function QuestionForm({
   const guard = useLeaveGuard(JSON.stringify(f) !== JSON.stringify(start), guardKeys);
   const sending = useSendRequest(askQuestion, guard.release);
   if (!access.question)
-    return <Empty text="Your access does not include asking questions. Ask your administrator." />;
+    return (
+      <Empty
+        text="Your access does not include asking questions. Ask your administrator."
+        hint=""
+      />
+    );
   const site = picked ?? String((selected ?? (sites.length === 1 ? sites[0] : null))?.id ?? "");
   const set = (k: keyof Fields) => (e: { target: { value: string } }) => {
     const { value } = e.target;
@@ -122,14 +128,15 @@ export function QuestionForm({
       </Field>
       {sites.length > 1 && (
         <Field id="question-site" label="Location">
-          <select id="question-site" value={site} onChange={(e) => setPicked(e.target.value)}>
-            <option value="">Not about one location</option>
-            {sites.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
+          <Picker
+            id="question-site"
+            value={String(site)}
+            onChange={setPicked}
+            options={[
+              { value: "", label: "Not about one location" },
+              ...sites.map((s) => ({ value: String(s.id), label: s.name })),
+            ]}
+          />
         </Field>
       )}
       <Field id="question-message" label="Message" required error={errors.message}>
@@ -152,7 +159,7 @@ export function QuestionForm({
             Cancel
           </Button>
         )}
-        <Button primary type="submit" disabled={sending.pending}>
+        <Button primary type="submit" busy={sending.pending}>
           <Send size={14} />
           {sending.pending ? "Sending…" : "Submit Question"}
         </Button>
@@ -224,7 +231,7 @@ export function Questions() {
                     )}
                   </div>
                 ) : (
-                  <Empty text="You have not asked any questions yet." />
+                  <Empty text="You have not asked any questions yet." hint="" />
                 )
               }
             </Loaded>

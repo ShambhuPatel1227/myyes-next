@@ -43,6 +43,7 @@ import { QuestionForm } from "./questions-page";
 import { useLeaveGuard } from "./use-leave-guard";
 import { Loaded, stamp, useOrderSites, useOrderUser } from "./use-orders";
 import { RequestPreviewNotice, useRequestUser, useSendRequest } from "./use-requests";
+import { SearchInput, DateInput, Picker, PageControls } from "./controls";
 
 const ICONS: Record<RequestType, ReactNode> = {
   question: <MessageCircleQuestion size={20} />,
@@ -135,14 +136,15 @@ function SiteField({
   const { sites } = useOrderSites();
   return (
     <Field id={id} label="Location">
-      <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">Not sure</option>
-        {sites.map((s) => (
-          <option key={s.id} value={s.id}>
-            {s.name}
-          </option>
-        ))}
-      </select>
+      <Picker
+        id={id}
+        value={value}
+        onChange={onChange}
+        options={[
+          { value: "", label: "Not sure" },
+          ...sites.map((s) => ({ value: String(s.id), label: s.name })),
+        ]}
+      />
     </Field>
   );
 }
@@ -175,7 +177,7 @@ function FormEnd({
           <Button type="button" onClick={onCancel}>
             Cancel
           </Button>
-          <Button primary type="submit" disabled={pending}>
+          <Button primary type="submit" busy={pending}>
             <Send size={15} />
             {pending ? "Submitting..." : "Submit Request"}
           </Button>
@@ -277,27 +279,22 @@ function AssociateRequestForm({ onCancel }: { onCancel: () => void }) {
                     : undefined
               }
             >
-              <select
+              <Picker
                 id="ar-associate"
                 value={chosen}
-                aria-invalid={Boolean(errors["associate"])}
-                onChange={(e) => {
-                  setChosen(e.target.value);
+                invalid={Boolean(errors["associate"])}
+                placeholder={people.isPending ? "Loading associates..." : "Select an associate..."}
+                onChange={(value) => {
+                  setChosen(value);
                   setPlacement("");
                   clear("associate");
                   clear("placement");
                 }}
-              >
-                <option value="">
-                  {people.isPending ? "Loading associates..." : "Select an associate..."}
-                </option>
-                {choices.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {[p.name, about(p)].filter(Boolean).join(" · ")}
-                  </option>
-                ))}
-                <option value={TYPED}>Someone not in this list</option>
-              </select>
+                options={[
+                  ...choices.map((p) => ({ value: String(p.id), label: p.name, note: about(p) })),
+                  { value: TYPED, label: "Someone not in this list" },
+                ]}
+              />
             </Field>
             {held.length > 1 && (
               <Field
@@ -439,13 +436,20 @@ function AssociateRequestForm({ onCancel }: { onCancel: () => void }) {
                         </option>
                       ))}
                     </select>
+                  ) : a.kind === "day" ? (
+                    <DateInput
+                      id={id}
+                      value={value}
+                      disabled={a.key === "newEndDate" && values["indefinite"] === "yes"}
+                      invalid={Boolean(errors[a.key])}
+                      onChange={set}
+                    />
                   ) : (
                     <input
                       id={id}
-                      type={a.kind === "day" ? "date" : a.kind === "count" ? "number" : "text"}
+                      type={a.kind === "count" ? "number" : "text"}
                       value={value}
                       placeholder={a.placeholder}
-                      disabled={a.key === "newEndDate" && values["indefinite"] === "yes"}
                       {...(a.kind === "count" ? { min: 1, max: 999 } : { maxLength: 200 })}
                       aria-invalid={Boolean(errors[a.key])}
                       onChange={(e) => set(e.target.value)}
@@ -650,18 +654,11 @@ function PastWorkers({ search, ...pick }: Picking) {
       </div>
       {last > 1 && (
         <div className="picker-pages">
-          <Button disabled={f.page <= 1} onClick={() => setF((x) => ({ ...x, page: x.page - 1 }))}>
-            Previous
-          </Button>
-          <span>
-            Page {f.page} of {last}
-          </span>
-          <Button
-            disabled={f.page >= last}
-            onClick={() => setF((x) => ({ ...x, page: x.page + 1 }))}
-          >
-            Next
-          </Button>
+          <PageControls
+            page={f.page}
+            last={last}
+            onPage={(page) => setF((x) => ({ ...x, page }))}
+          />
         </div>
       )}
     </>
@@ -805,19 +802,16 @@ function WorkerRequestForm({ start, onCancel }: { start: Picked[]; onCancel: () 
             <span className="intake-step">01</span>Associates
           </legend>
           <div className={`picker ${errors["associates"] ? "invalid" : ""}`}>
-            <label className="picker-search">
-              <Search size={15} />
-              <span className="sr-only">Search associates</span>
-              <input
-                id="wr-associates"
-                type="search"
-                value={query}
-                maxLength={100}
-                placeholder="Search by name..."
-                onChange={(e) => setQuery(e.target.value)}
-                aria-describedby={errors["associates"] ? "wr-associates-error" : undefined}
-              />
-            </label>
+            <SearchInput
+              label="Search associates"
+              placeholder="Search by name..."
+              value={query}
+              onChange={setQuery}
+              maxLength={100}
+              id="wr-associates"
+              describedBy={errors["associates"] ? "wr-associates-error" : undefined}
+              className="picker-search"
+            />
             <div className="segmented" role="group" aria-label="Which associates">
               <button
                 type="button"
@@ -914,25 +908,24 @@ function WorkerRequestForm({ start, onCancel }: { start: Picked[]; onCancel: () 
                 }
                 full
               >
-                <select
+                <Picker
                   id="wr-job"
                   value={job}
-                  aria-invalid={Boolean(errors["job"])}
-                  onChange={(e) => {
-                    setJob(e.target.value);
+                  invalid={Boolean(errors["job"])}
+                  placeholder={orders.isPending ? "Loading orders..." : "Select a job order..."}
+                  onChange={(value) => {
+                    setJob(value);
                     clear("job");
                   }}
-                >
-                  <option value="">
-                    {orders.isPending ? "Loading orders..." : "Select a job order..."}
-                  </option>
-                  {orders.data?.items.map((o) => (
-                    <option key={o.key} value={o.key}>
-                      {[o.title, o.key, o.site?.name].filter(Boolean).join(" · ")}
-                    </option>
-                  ))}
-                  <option value={OTHER_JOB}>Other (specify below)</option>
-                </select>
+                  options={[
+                    ...(orders.data?.items ?? []).map((o) => ({
+                      value: o.key,
+                      label: o.title,
+                      note: [o.key, o.site?.name].filter(Boolean).join(" · "),
+                    })),
+                    { value: OTHER_JOB, label: "Other (specify below)" },
+                  ]}
+                />
               </Field>
             )}
             {forJob &&
@@ -940,7 +933,13 @@ function WorkerRequestForm({ start, onCancel }: { start: Picked[]; onCancel: () 
               input("jobName", "Specify job order / project", 200, {
                 placeholder: "e.g. Machine Operators - Night Shift",
               })}
-            {input("startDate", "Preferred start date", 10, { type: "date" })}
+            <Field id="wr-startDate" label="Preferred start date" error={errors["startDate"]}>
+              <DateInput
+                id="wr-startDate"
+                value={f.startDate}
+                onChange={(startDate) => setF((x) => ({ ...x, startDate }))}
+              />
+            </Field>
             {input("shift", "Shift preference", 100, {
               placeholder: "e.g., Day, Swing, 6am-2pm, Flexible",
             })}
@@ -1044,7 +1043,10 @@ export function NewRequestPage() {
       {previewing ? (
         <RequestPreviewNotice />
       ) : types.length === 0 ? (
-        <Empty text="Your access does not include any request types. Ask your company administrator." />
+        <Empty
+          text="Your access does not include any request types. Ask your company administrator."
+          hint=""
+        />
       ) : (
         <>
           <div

@@ -24,6 +24,7 @@ import type { Act } from "./staff-order-detail";
 import { Problem } from "./staff-orders";
 import { useLeaveGuard } from "./use-leave-guard";
 import { Loaded } from "./use-orders";
+import { DateInput } from "./controls";
 
 interface Props {
   o: StaffOrderDetail;
@@ -177,9 +178,9 @@ function DraftForm({ o, email, busy, act, onManual, draft }: Props & { draft: Jo
           {save.isPending ? "Saving…" : "Save draft"}
         </Button>
         {onManual && (
-          <button type="button" className="table-text-button" disabled={off} onClick={onManual}>
+          <Button disabled={off} onClick={onManual}>
             Record Avionté number manually
-          </button>
+          </Button>
         )}
       </div>
       {guard.dialog}
@@ -239,9 +240,18 @@ function Row({
             <option key={x}>{x}</option>
           ))}
         </select>
+      ) : kind === "date" ? (
+        <DateInput
+          id={id}
+          value={entry.text}
+          disabled={off}
+          invalid={Boolean(problem)}
+          describedBy={common["aria-describedby"]}
+          onChange={(day) => onChange({ ...entry, text: day })}
+        />
       ) : (
         <input
-          type={kind === "date" ? "date" : "text"}
+          type="text"
           inputMode={kind === "number" ? "decimal" : kind === "count" ? "numeric" : undefined}
           autoComplete="off"
           placeholder={kind === "ref" ? "Name" : undefined}

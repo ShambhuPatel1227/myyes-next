@@ -40,6 +40,7 @@ import { StaffJobDraft } from "./staff-job-draft";
 import { StaffRequestPage } from "./staff-request-detail";
 import { Problem, RequestStatusPill, ResponseDue, sentence } from "./staff-orders";
 import { Loaded } from "./use-orders";
+import { Picker } from "./controls";
 
 /** `/admin/orders/$id`: an order or a request from the platform, or one from the sample data. */
 export function WorkspaceItem({ id }: { id: string }) {
@@ -118,7 +119,7 @@ function Detail({ o, email }: { o: StaffOrderDetail; email: string }) {
       <header className="order-head">
         <div className="order-title">
           <div>
-            <h2>{o.title}</h2>
+            <h1>{o.title}</h1>
             <p>{[o.client.name, o.site?.name].filter(Boolean).join(" · ")}</p>
           </div>
           <div className="order-head-actions">
@@ -289,25 +290,21 @@ function OwnerPicker({
     <>
       <label className="filter-field">
         <span>Owner</span>
-        <select
-          value={current?.id ?? ""}
+        <Picker
+          label="Owner"
+          value={String(current?.id ?? "")}
           disabled={busy || !owners.data}
-          onChange={(e) => {
-            const person = people.find((p) => p.id === Number(e.target.value));
+          placeholder="Unassigned"
+          onChange={(id) => {
+            const person = people.find((p) => p.id === Number(id));
             if (person)
               act(() => assignOrder(o.id, o.version, person.id), `Assigned to ${person.name}`);
           }}
-        >
-          {!current && <option value="">Unassigned</option>}
-          {current && !people.some((p) => p.id === current.id) && (
-            <option value={current.id}>{current.name}</option>
-          )}
-          {people.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
+          options={[
+            ...(current && !people.some((p) => p.id === current.id) ? [current] : []),
+            ...people,
+          ].map((p) => ({ value: String(p.id), label: p.name }))}
+        />
       </label>
       <Problem error={owners.error} />
     </>

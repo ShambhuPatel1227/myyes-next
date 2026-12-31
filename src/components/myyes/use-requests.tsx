@@ -21,7 +21,10 @@ export function useRequestUser() {
 }
 
 export const RequestPreviewNotice = () => (
-  <Empty text="Requests are only shown to the client's own users, not in a staff preview." />
+  <Empty
+    text="Requests are only shown to the client's own users, not in a staff preview."
+    hint=""
+  />
 );
 
 const newKey = () => `req_${crypto.randomUUID()}`;

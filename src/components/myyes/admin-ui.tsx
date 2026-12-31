@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronDown } from "lucide-react";
+import { useRef, useState, type ReactNode } from "react";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Button, Eyebrow, Modal } from "./primitives";
 import { useDemo } from "./context";
@@ -11,6 +10,7 @@ import type { User } from "@/domain/myyes";
 import type { z } from "zod";
 import type { searchSchema } from "@/domain/myyes";
 import { useNavigate, useSearch } from "@/lib/navigation";
+import { Picker } from "./controls";
 
 type Filters = z.infer<typeof searchSchema>;
 /** Filters, tabs and the open record live in the URL so a view can be shared or reloaded. */
@@ -164,15 +164,18 @@ export function DataTable({
   rows,
   empty = "Nothing to show for these filters.",
   label,
+  actions = false,
 }: {
   head: ReactNode[];
   rows: { key: string; cells: ReactNode[]; onClick?: () => void }[];
   empty?: string;
   label: string;
+  /** The last column holds buttons, and stays in view when the table scrolls sideways. */
+  actions?: boolean;
 }) {
   return (
     <div className="table-scroll">
-      <table className="data-table" aria-label={label}>
+      <table className={`data-table ${actions ? "has-actions" : ""}`} aria-label={label}>
         <thead>
           <tr>
             {head.map((h, i) => (
@@ -184,7 +187,12 @@ export function DataTable({
           {rows.map((r) => (
             <tr key={r.key} className={r.onClick ? "row-link" : ""} onClick={r.onClick}>
               {r.cells.map((c, i) => (
-                <td key={i}>{c}</td>
+                <td
+                  key={i}
+                  className={typeof c === "string" && c.length > 28 ? "long-text" : undefined}
+                >
+                  {c}
+                </td>
               ))}
             </tr>
           ))}
@@ -262,6 +270,8 @@ export function Confirm({
     body: string;
     action: string;
     reason?: boolean;
+    /** Takes something away, so its button is red. */
+    danger?: boolean;
     run: (reason: string) => void;
   } | null;
   onClose: () => void;
@@ -293,7 +303,7 @@ export function Confirm({
         )}
         <div className="form-actions">
           <Button onClick={onClose}>Cancel</Button>
-          <Button primary type="submit">
+          <Button primary danger={Boolean(ask?.danger)} type="submit">
             {ask?.action}
           </Button>
         </div>
@@ -309,6 +319,7 @@ export function Field({ label, children }: { label: string; children: ReactNode 
     </label>
   );
 }
+/** A labelled filter. Long lists, such as clients, can be searched. */
 export function Choose({
   label,
   value,
@@ -320,61 +331,18 @@ export function Choose({
   onChange: (v: string) => void;
   options: readonly (string | [string, string])[];
 }) {
-  const items: [string, string][] = options.map((o) =>
-    typeof o === "string" ? [o, o] : [o[0], o[1]],
-  );
-  const current = items.find(([id]) => id === value)?.[1] ?? value;
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", key);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", key);
-    };
-  }, [open]);
   return (
-    <div className="filter-field choose" ref={root}>
+    <div className="filter-field choose">
       <span>{label}</span>
-      <button
-        type="button"
-        className="choose-button"
-        aria-label={label}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        onClick={() => setOpen((now) => !now)}
-      >
-        <span>{current || label}</span>
-        <ChevronDown size={16} aria-hidden="true" />
-      </button>
-      {open && (
-        <ul className="choose-list" role="listbox" aria-label={label}>
-          {items.map(([id, text]) => (
-            <li key={id}>
-              <button
-                type="button"
-                role="option"
-                aria-selected={id === value}
-                onClick={() => {
-                  onChange(id);
-                  setOpen(false);
-                }}
-              >
-                <span>{text}</span>
-                {id === value && <Check size={14} aria-hidden="true" />}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <Picker
+        label={label}
+        placeholder={label}
+        value={value}
+        onChange={onChange}
+        options={options.map((o) =>
+          typeof o === "string" ? { value: o, label: o } : { value: o[0], label: o[1] },
+        )}
+      />
     </div>
   );
 }

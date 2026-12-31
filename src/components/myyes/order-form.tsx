@@ -34,6 +34,7 @@ import { useDemo, type OrderTemplate } from "./context";
 import { Button, Empty, PageHeading } from "./primitives";
 import { useLeaveGuard } from "./use-leave-guard";
 import { Loaded, PreviewNotice, useOrderSites, useOrderUser } from "./use-orders";
+import { DateInput, Picker } from "./controls";
 
 /** One per form, so sending the same order twice saves it once. */
 const newKey = () => `ord_${crypto.randomUUID()}`;
@@ -176,7 +177,10 @@ export function OrderForm({
   if (previewing) return <PreviewNotice />;
   if (!access.create)
     return (
-      <Empty text="Your access does not include submitting orders. Ask your company administrator." />
+      <Empty
+        text="Your access does not include submitting orders. Ask your company administrator."
+        hint=""
+      />
     );
   if (saved)
     return (
@@ -249,11 +253,12 @@ export function OrderForm({
     busy.current = true;
     send.mutate(orderBody(f, site!.id));
   };
-  const set = (k: keyof OrderFormFields) => (e: { target: { value: string } }) => {
-    const { value } = e.target;
+  const updateField = (k: keyof OrderFormFields, value: string) => {
     setF((x) => ({ ...x, [k]: value }));
     if (errors[k]) setErrors((x) => ({ ...x, [k]: undefined }));
   };
+  const set = (k: keyof OrderFormFields) => (e: { target: { value: string } }) =>
+    updateField(k, e.target.value);
   const input = (
     k: keyof OrderFormFields,
     label: string,
@@ -279,6 +284,27 @@ export function OrderForm({
       </Field>
     );
   };
+  const date = (
+    k: "start" | "end",
+    label: string,
+    min: string | undefined,
+    { required = false, hint }: { required?: boolean; hint?: string } = {},
+  ) => {
+    const id = `order-${k}`;
+    return (
+      <Field id={id} label={label} required={required} error={errors[k]} hint={hint}>
+        <DateInput
+          id={id}
+          value={f[k]}
+          min={min}
+          onChange={(value) => set(k)({ target: { value } })}
+          required={required}
+          invalid={Boolean(errors[k])}
+          describedBy={errors[k] ? `${id}-error` : hint ? `${id}-hint` : undefined}
+        />
+      </Field>
+    );
+  };
   const choice = (
     k: keyof OrderFormFields,
     label: string,
@@ -289,21 +315,19 @@ export function OrderForm({
     const id = `order-${k}`;
     return (
       <Field id={id} label={label} required={required} error={errors[k]}>
-        <select
+        <Picker
           id={id}
           value={f[k]}
-          onChange={set(k)}
+          onChange={(value) => updateField(k, value)}
           required={required}
-          aria-invalid={Boolean(errors[k])}
-          aria-describedby={errors[k] ? `${id}-error` : undefined}
-        >
-          <option value="">{blank}</option>
-          {options.map(([value, text]) => (
-            <option key={value} value={value}>
-              {text}
-            </option>
-          ))}
-        </select>
+          invalid={Boolean(errors[k])}
+          describedBy={errors[k] ? `${id}-error` : undefined}
+          placeholder={blank}
+          options={[
+            ...(required ? [] : [{ value: "", label: blank }]),
+            ...options.map(([value, label]) => ({ value, label })),
+          ]}
+        />
       </Field>
     );
   };
@@ -368,27 +392,20 @@ export function OrderForm({
           </legend>
           <div className="intake-grid">
             <Field id="order-site" label="Site" required error={errors.site}>
-              <select
+              <Picker
                 id="order-site"
-                value={site?.id ?? ""}
+                value={String(site?.id ?? "")}
                 required
                 disabled={!siteQuery.isSuccess || Boolean(replacing?.siteId)}
-                aria-invalid={Boolean(errors.site)}
-                aria-describedby={errors.site ? "order-site-error" : undefined}
-                onChange={(e) => {
-                  setPicked(Number(e.target.value) || null);
+                invalid={Boolean(errors.site)}
+                describedBy={errors.site ? "order-site-error" : undefined}
+                placeholder={siteQuery.isPending ? "Loading sites…" : "Choose a site…"}
+                onChange={(value) => {
+                  setPicked(Number(value) || null);
                   setErrors((x) => ({ ...x, site: undefined }));
                 }}
-              >
-                <option value="">
-                  {siteQuery.isPending ? "Loading sites…" : "Choose a site…"}
-                </option>
-                {sites.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
+                options={sites.map((s) => ({ value: String(s.id), label: s.name }))}
+              />
             </Field>
             {input("title", "Job title", "e.g. Machine Operator", {
               required: true,
@@ -437,14 +454,8 @@ export function OrderForm({
             {input("schedule", "Schedule", "e.g. M-F, every other Saturday")}
             {input("line", "Line", "e.g. Line 3")}
             <div className="intake-field intake-pair">
-              {input("start", "Start date", "", {
-                type: "date",
-                required: true,
-                min: businessToday(),
-              })}
-              {input("end", "End date", "", {
-                type: "date",
-                min: f.start || undefined,
+              {date("start", "Start date", businessToday(), { required: true })}
+              {date("end", "End date", f.start || undefined, {
                 hint: "Leave blank if open-ended.",
               })}
             </div>
@@ -515,24 +526,19 @@ export function OrderForm({
         {demo.ui.templates.length > 0 && (
           <section className="intake-panel">
             <h3>Start from a template</h3>
-            <select
-              aria-label="Start from a template"
+            <Picker
+              label="Start from a template"
+              placeholder="Choose a template…"
               value=""
-              onChange={(e) => {
-                const t = demo.ui.templates.find((x) => x.id === e.target.value);
+              options={demo.ui.templates.map((t) => ({ value: t.id, label: t.name }))}
+              onChange={(value) => {
+                const t = demo.ui.templates.find((x) => x.id === value);
                 if (t) {
                   setF(templateFields(t));
                   setErrors({});
                 }
               }}
-            >
-              <option value="">Choose a template…</option>
-              {demo.ui.templates.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
+            />
           </section>
         )}
         <section className="intake-panel intake-next-panel">

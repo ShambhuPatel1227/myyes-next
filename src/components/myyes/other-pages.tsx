@@ -30,6 +30,7 @@ import { Subscriptions } from "./extras";
 import { PageHeading, Button, Badge, Section, Metric, Modal } from "./primitives";
 import { SimpleBar, WorkforceChart } from "./charts";
 import { toast } from "sonner";
+import { DateInput } from "./controls";
 export function MarketAnalysis() {
   return (
     <>
@@ -499,38 +500,79 @@ export function InjuryReport() {
           >
             <div className="two-columns">
               <label>
-                Associate name*
+                <span>
+                  Associate name{" "}
+                  <span className="req" aria-hidden="true">
+                    *
+                  </span>
+                </span>
                 <input required />
               </label>
               <label>
-                Position*
+                <span>
+                  Position{" "}
+                  <span className="req" aria-hidden="true">
+                    *
+                  </span>
+                </span>
                 <input required />
               </label>
               <label>
-                Supervisor*
+                <span>
+                  Supervisor{" "}
+                  <span className="req" aria-hidden="true">
+                    *
+                  </span>
+                </span>
                 <input required />
               </label>
               <label>
-                Date*
-                <input type="date" defaultValue="2026-12-10" required />
+                <span>
+                  Date{" "}
+                  <span className="req" aria-hidden="true">
+                    *
+                  </span>
+                </span>
+                <DateInput defaultValue="2026-12-10" required />
               </label>
               <label>
-                Time* · America/Denver
+                <span>
+                  Time{" "}
+                  <span className="req" aria-hidden="true">
+                    *
+                  </span>{" "}
+                  · America/Denver
+                </span>
                 <input type="time" required />
               </label>
               <label>
-                Location / area*
+                <span>
+                  Location / area{" "}
+                  <span className="req" aria-hidden="true">
+                    *
+                  </span>
+                </span>
                 <input required />
               </label>
               <label>
-                Missed work?*
+                <span>
+                  Missed work?{" "}
+                  <span className="req" aria-hidden="true">
+                    *
+                  </span>
+                </span>
                 <select>
                   <option>No</option>
                   <option>Yes</option>
                 </select>
               </label>
               <label>
-                Part of body injured*
+                <span>
+                  Part of body injured{" "}
+                  <span className="req" aria-hidden="true">
+                    *
+                  </span>
+                </span>
                 <select>
                   <option>Head / Face</option>
                   <option>Back (Upper)</option>
@@ -552,7 +594,12 @@ export function InjuryReport() {
                 </select>
               </label>
               <label>
-                Nature of injury*
+                <span>
+                  Nature of injury{" "}
+                  <span className="req" aria-hidden="true">
+                    *
+                  </span>
+                </span>
                 <select>
                   <option>Sprain / Strain</option>
                   <option>Laceration / Cut</option>
@@ -564,7 +611,12 @@ export function InjuryReport() {
               </label>
             </div>
             <label>
-              Brief description*
+              <span>
+                Brief description{" "}
+                <span className="req" aria-hidden="true">
+                  *
+                </span>
+              </span>
               <textarea required maxLength={500} />
             </label>
             <label>

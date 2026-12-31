@@ -19,6 +19,7 @@ import { useOrderOps, useOrders } from "./orders-shared";
 import { Button } from "./primitives";
 import { useOrderUser } from "./use-orders";
 import type { Run } from "./work-parts";
+import { DateInput } from "./controls";
 
 /** Client: ask for a different number of associates on a job order. */
 export function HeadcountForm({ o, onDone }: { o: OrderDetail; onDone: () => void }) {
@@ -124,13 +125,7 @@ export function HeadcountForm({ o, onDone }: { o: OrderDetail; onDone: () => voi
       </label>
       <label>
         Effective date
-        <input
-          type="date"
-          required
-          min={today}
-          value={effective}
-          onChange={(e) => setEffective(e.target.value)}
-        />
+        <DateInput required min={today} value={effective} onChange={setEffective} />
       </label>
       <label className="check-row">
         <input type="checkbox" checked={stop} onChange={(e) => setStop(e.target.checked)} />

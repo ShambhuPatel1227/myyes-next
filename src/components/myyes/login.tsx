@@ -23,6 +23,7 @@ import { useSwitchClient } from "./use-location";
 import { Wordmark } from "./shell";
 import { Button, Modal, Badge } from "./primitives";
 import { toast } from "sonner";
+import { SearchInput } from "./controls";
 /** The page someone asked for before signing in, or else their first one. */
 const landing = (profile: Profile, next: string | undefined) =>
   profile.userType === "staff"
@@ -406,15 +407,13 @@ export function SelectClient() {
       <h1>Select a client portal</h1>
       <p>Choose a client to view their portal dashboard</p>
       {clients.length > 8 && (
-        <label className="search-field client-search">
-          <Search size={17} />
-          <input
-            aria-label="Search clients"
-            placeholder="Search clients..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </label>
+        <SearchInput
+          label="Search clients"
+          placeholder="Search clients..."
+          value={query}
+          onChange={setQuery}
+          className="client-search"
+        />
       )}
       <div className="client-selection">
         {shown.map((c) => (

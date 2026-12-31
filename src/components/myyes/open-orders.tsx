@@ -38,6 +38,7 @@ import {
   useOrderSites,
   useOrderUser,
 } from "./use-orders";
+import { PageControls } from "./controls";
 
 /** `/portal/orders`: the client's orders from the platform. */
 export function OpenOrders() {
@@ -340,21 +341,12 @@ function Orders() {
               </div>
               {(pages > 1 || page > 1) && (
                 <div className="pagination">
-                  <span>
-                    Page {page} of {pages}
-                  </span>
-                  <Button
-                    disabled={page <= 1 || list.isFetching}
-                    onClick={() => show({ page: Math.min(page - 1, pages) })}
-                  >
-                    Previous
-                  </Button>
-                  <Button
-                    disabled={page >= pages || list.isFetching}
-                    onClick={() => show({ page: page + 1 })}
-                  >
-                    Next
-                  </Button>
+                  <PageControls
+                    page={page}
+                    last={pages}
+                    busy={list.isFetching}
+                    onPage={(to) => show({ page: to })}
+                  />
                 </div>
               )}
             </Section>
@@ -438,19 +430,21 @@ function OrderCard({
       </p>
       <div className="order-card-footer">
         <span>Fill rate: {Math.round(o.fillRate)}%</span>
-        {o.jobNumber !== null && (
-          <button type="button" className="table-text-button" onClick={onPipeline}>
-            Candidates
-          </button>
-        )}
-        <Link
-          className="table-text-button"
-          to="/portal/orders/$id"
-          params={{ id: o.key }}
-          search={keep}
-        >
-          Track order <ArrowRight size={13} />
-        </Link>
+        <div className="order-card-actions">
+          {o.jobNumber !== null && (
+            <Button small onClick={onPipeline}>
+              Candidates
+            </Button>
+          )}
+          <Link
+            className="action action-primary action-small"
+            to="/portal/orders/$id"
+            params={{ id: o.key }}
+            search={keep}
+          >
+            Track order <ArrowRight size={13} />
+          </Link>
+        </div>
       </div>
     </article>
   );
