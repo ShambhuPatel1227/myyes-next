@@ -35,7 +35,7 @@ interface Props {
   onManual: (() => void) | undefined;
 }
 
-/** The Avionté job order: created on submit when complete, otherwise staff fill gaps and retry. */
+/** The Avionté job order: staff review the draft, then create the job. */
 export function StaffJobDraft(props: Props) {
   const draft = useQuery(jobDraftOptions(props.email, props.o.id));
   return (
@@ -101,8 +101,8 @@ function DraftForm({ o, email, busy, act, onManual, draft }: Props & { draft: Jo
         <div>
           <h3>Avionté job order</h3>
           <p className="muted">
-            A complete order is sent to Avionté when the client submits. Use this form to fill gaps
-            or retry after a refusal.
+            Review the draft, then create the job in Avionté. Use this form to fill gaps or retry
+            after a refusal.
           </p>
         </div>
         <Badge tone={left ? "amber" : "green"}>

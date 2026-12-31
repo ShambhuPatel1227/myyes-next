@@ -41,7 +41,7 @@ export function ClientJobSettings() {
       <AdminHeading
         title="Client job settings"
         purpose="Choose a client to load its Avionté job-create IDs, then save any YES defaults that Avionté does not hold."
-        about="When a client is chosen, the platform reads Avionté and saves the company, office, contact, job types, custom details, overtime, status and site IDs. Pay bands, markup, the template and Snowflake keys stay as YES saved them. A client order is sent to Avionté as soon as every required ID is saved. Every change is kept in the audit log."
+        about="When a client is chosen, the platform reads Avionté and saves the company, office, contact, job types, custom details, overtime, status and site IDs. Pay bands, markup, the template and Snowflake keys stay as YES saved them. Staff create the Avionté job from the Order workspace after the client submits. Every change is kept in the audit log."
       />
       <Loaded query={clients}>
         {({ clients: list }) => {

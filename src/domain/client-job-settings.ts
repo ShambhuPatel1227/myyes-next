@@ -163,10 +163,15 @@ export function settingsBody(form: JobSettingsForm, saved: JobSettingsRecord) {
   else if (markup) settings["markup"] = Number(markup);
   const details = DETAILS.flatMap(([key]) => {
     const defaultValue = value(`${key}.defaultValue`);
-    const found = pair(key, defaultValue);
-    return found
-      ? [[key, { ...found, type: value(`${key}.type`), ...(defaultValue && { defaultValue }) }]]
-      : [];
+    // Keep Avionté's exact detail name, including trailing CR/LF.
+    const name = form.values[`${key}.name`] ?? "";
+    const known = number(`${key}.id`);
+    if (!name.trim() && !value(`${key}.id`) && !defaultValue) return [];
+    if (!name.trim()) problems[`${key}.name`] = "Enter its name";
+    if (!value(`${key}.id`)) problems[`${key}.id`] = "Enter its Avionté ID";
+    return [
+      [key, { id: known, name, type: value(`${key}.type`), ...(defaultValue && { defaultValue }) }],
+    ];
   });
   if (details.length) settings["customDetails"] = Object.fromEntries(details);
 

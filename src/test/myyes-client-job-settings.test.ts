@@ -18,7 +18,10 @@ const saved = jobSettingsRecord.parse({
     jobTypeIds: { Seasonal: 13 },
     markup: 42.5,
     payBands: [{ title: "Packer", min: 17, target: 18.5, max: 20 }],
-    customDetails: { resume: { id: 704, name: "Resume", type: "checkbox", defaultValue: "No" } },
+    customDetails: {
+      resume: { id: 704, name: "Resume", type: "checkbox", defaultValue: "No" },
+      shiftDetail: { id: 703, name: "Shifts\r\n", type: "text" },
+    },
     requirePositionCategory: true,
     positionCategories: [{ id: 801, name: "Packer" }],
   },
@@ -45,6 +48,11 @@ const edited = (values: Record<string, string>, bands?: JobSettingsForm["bands"]
 describe("client job settings", () => {
   it("send back exactly what was saved when nothing changed", () => {
     expect(edited({})).toEqual({ body: { settings: saved.settings }, problems: {} });
+  });
+  it("keep the exact Avionté custom-detail name", () => {
+    expect(edited({})["body"]).toMatchObject({
+      settings: { customDetails: { shiftDetail: { name: "Shifts\r\n" } } },
+    });
   });
   it("send company IDs and sites only when they changed, and null when emptied", () => {
     const { body, problems } = edited({
