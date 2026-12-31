@@ -25,10 +25,12 @@ export function PlatformUsers({
   staff = false,
   portal = false,
   company,
+  companyId: givenCompanyId,
 }: {
   staff?: boolean;
   portal?: boolean;
   company?: string;
+  companyId?: number;
 }) {
   const demo = useDemo();
   const actor = (portal ? demo.client : demo.staff)!;
@@ -47,7 +49,9 @@ export function PlatformUsers({
     queryKey: ["platform", actor.email, "scope"],
     queryFn: () => api<ScopeOptions>(area, "/access/scope"),
   });
-  const companyId = company ? scope.data?.clients.find((c) => c.name === company)?.id : undefined;
+  const companyId =
+    givenCompanyId ??
+    (company ? scope.data?.clients.find((c) => c.name === company)?.id : undefined);
   const users = useQuery({
     enabled: !company || !!companyId,
     queryKey: ["platform", actor.email, "users", type, page, search, companyId],
