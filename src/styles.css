@@ -197,6 +197,10 @@
   --chart-faint: #dff5fa;
   --chart-lime: #002f6c;
   --chart-ink: #000000;
+  --ending-involuntary: #f47230;
+  --ending-voluntary: #257de0;
+  --ending-converted: #00b894;
+  --ending-complete: #6a4ce2;
   --success: #067647;
   --success-soft: #ecfdf3;
   --warning: #b54708;
@@ -272,6 +276,10 @@
   --chart-faint: #12294a;
   --chart-lime: #dff5fa;
   --chart-ink: #ffffff;
+  --ending-involuntary: #e76624;
+  --ending-voluntary: #338ced;
+  --ending-converted: #00a888;
+  --ending-complete: #9887ef;
   --success: #47cd89;
   --success-soft: #0d2a1c;
   --warning: #fdb022;
@@ -12266,4 +12274,115 @@ a.question-order {
   align-items: center;
   gap: 4px;
   text-align: left;
+}
+
+/* Design layer: terminations. */
+.endings-period {
+  margin: 4px 0 14px;
+}
+/* One colour per type, told apart by colour-blind readers too; the brand blues are too alike. */
+.endings-chart .recharts-bar-rectangle path {
+  stroke: var(--card);
+  stroke-width: 1;
+}
+.endings-chart .recharts-bar-rectangle {
+  cursor: pointer;
+}
+.endings-toolbar {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+.endings-toolbar select {
+  max-width: 200px;
+}
+.endings-bar {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  margin: 4px 18px 14px;
+  overflow: hidden;
+  border-radius: var(--r-sm);
+}
+.endings-choices {
+  display: grid;
+  gap: 4px;
+  padding: 0 10px 16px;
+}
+.endings-choices.is-long {
+  max-height: 232px;
+  overflow-y: auto;
+}
+.endings-choices > p {
+  padding: 0 8px;
+}
+.endings-choices button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  font-size: var(--fs-sm);
+  text-align: left;
+}
+.endings-choices button:hover {
+  background: var(--muted);
+}
+.endings-choices button[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--secondary);
+}
+.endings-choices button > i {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  border-radius: 3px;
+}
+.endings-choices span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.endings-choices em {
+  display: block;
+  height: 4px;
+  margin-top: 5px;
+  border-radius: var(--r-sm);
+  background: var(--muted);
+}
+.endings-choices em i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--chart-green);
+}
+.endings-choices b {
+  font-variant-numeric: tabular-nums;
+}
+.ending-others {
+  margin: 0 0 14px;
+  padding-left: 18px;
+  font-size: var(--fs-sm);
+}
+.roster-table .ending-reason {
+  max-width: 150px;
+  white-space: normal;
+}
+.ending-heading {
+  margin: 18px 0 8px;
+  font-weight: 650;
+}
+.ending-stars {
+  color: var(--warning);
+}
+.rating-category .ending-rehire button {
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  color: inherit;
+}
+.rating-category .ending-rehire button[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--secondary);
 }

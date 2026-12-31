@@ -93,6 +93,7 @@ export const searchSchema = z.object({
   stage: z.string().optional(),
   assignee: z.string().optional(),
   type: z.string().optional(),
+  reason: z.string().optional(),
   from: z.string().optional(),
   to: z.string().optional(),
   /** Page to continue to after signing in. */

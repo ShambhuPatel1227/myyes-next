@@ -96,7 +96,8 @@ export function Section({
     </section>
   );
 }
-export function PeriodControl() {
+/** `earliest` is the first day a page has data for. */
+export function PeriodControl({ earliest }: { earliest?: string | undefined }) {
   const search = useSearch();
   const navigate = useNavigate();
   const period = periodCode(search.period);
@@ -155,6 +156,7 @@ export function PeriodControl() {
                   id="custom-start"
                   type="date"
                   value={from}
+                  min={earliest}
                   max={to || undefined}
                   onChange={(e) => setFrom(e.target.value)}
                 />
@@ -165,7 +167,7 @@ export function PeriodControl() {
                   id="custom-end"
                   type="date"
                   value={to}
-                  min={from || undefined}
+                  min={from || earliest}
                   onChange={(e) => setTo(e.target.value)}
                 />
               </label>
