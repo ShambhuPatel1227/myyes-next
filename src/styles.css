@@ -1795,6 +1795,10 @@ textarea::placeholder {
 .three .metric-trend {
   font-size: var(--fs-xs);
 }
+.four .metric-label,
+.four .metric-trend {
+  white-space: normal;
+}
 .order-cards {
   display: grid;
   grid-template-columns: 1fr 1fr;

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Invoices } from "@/components/myyes/core-pages";
+import { Invoices } from "@/components/myyes/invoices-page";
 import { pageMeta } from "@/lib/metadata";
 
 export const metadata: Metadata = pageMeta({
