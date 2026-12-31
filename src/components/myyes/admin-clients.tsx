@@ -1,26 +1,41 @@
 "use client";
 
-import { PlatformUsers } from "./platform-users";
-import { useState } from "react";
-import { useNavigate } from "@/lib/navigation";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Download, Eye, Plus, Search } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 import {
-  avionteCompanies,
-  branchRegion,
-  industries,
-  lockedPages,
-  pageKeys,
-  pagePresets,
-  type Client,
-  type PortalUser,
-} from "@/api/admin-mock";
-import { NOW } from "@/api/mock";
-import { mayPreviewClient, previewUser, can, type Role } from "@/domain/myyes";
-import { toCsv } from "@/domain/admin";
-import { addHours, INVITE_HOURS } from "@/domain/auth";
+  addClientSite,
+  companySearchOptions,
+  deployStaffClient,
+  exportStaffClients,
+  saveClientPages,
+  saveClientSite,
+  saveStaffClient,
+  selectPreviewClient,
+  setClientSiteActive,
+  setStaffClientActive,
+  getStaffClient,
+  staffClientDirectoryOptions,
+  staffClientOptions,
+  staffClientsKey,
+  staffScopeOptions,
+} from "@/api/staff-clients";
+import {
+  BILLING,
+  INDUSTRIES,
+  LOCKED_PAGES,
+  PAGE_PRESETS,
+  CLIENT_PAGES,
+  previewPages,
+  presetPages,
+  type CompanyHit,
+  type StaffClientDetail,
+} from "@/domain/staff-clients";
+import { can, mayPreviewClient, previewUser } from "@/domain/myyes";
+import { useNavigate } from "@/lib/navigation";
+import { PlatformUsers } from "./platform-users";
 import { useDemo } from "./context";
-import { ClientTimeline } from "./extras";
 import { Badge, Button, Modal, Section } from "./primitives";
 import {
   AdminHeading,
@@ -30,13 +45,7 @@ import {
   Switch,
   Tabs,
   download,
-  portalPaths,
-  roleLabel,
-  scopeClients,
   useFilters,
-  useInviteToast,
-  when,
-  type PageKey,
 } from "./admin-ui";
 
 type Ask = Parameters<typeof Confirm>[0]["ask"];
@@ -46,32 +55,29 @@ const about =
 export function AdminClients() {
   const demo = useDemo();
   const [f, set] = useFilters();
-  const [deploy, setDeploy] = useState(false);
-  const [preview, setPreview] = useState<Client | null>(null);
-  const [ask, setAsk] = useState<Ask>(null);
   const staff = demo.staff;
   if (!staff) return null;
-  const { db } = demo;
+  const id = Number(f.client);
+  if (Number.isInteger(id) && id > 0) return <ClientDetail id={id} />;
+  return <ClientDirectory />;
+}
+
+function ClientDirectory() {
+  const demo = useDemo();
+  const staff = demo.staff!;
+  const [f, set] = useFilters();
+  const [deploy, setDeploy] = useState(false);
+  const [preview, setPreview] = useState<StaffClientDetail | null>(null);
+  const [ask, setAsk] = useState<Ask>(null);
+  const cache = useQueryClient();
+  const search = f.q ?? "";
+  const list = useQuery(staffClientDirectoryOptions(staff.email, search));
   const manage = can(staff, "manage-clients");
   const mayDeploy = can(staff, "create-client");
   const mayExport = can(staff, "clients-export");
-  const clients = scopeClients(db, staff);
-  const detail = clients.find((c) => c.id === f.client);
-  const mayPreview = (c: Client) => mayPreviewClient(staff, c.name);
-  if (detail)
-    return (
-      <>
-        <ClientDetail
-          client={detail}
-          manage={manage}
-          onPreview={mayPreview(detail) ? () => setPreview(detail) : null}
-        />
-        <PreviewLauncher client={preview} onClose={() => setPreview(null)} />
-      </>
-    );
-  const rows = clients.filter((c) =>
-    `${c.name} ${c.avionteId}`.toLowerCase().includes((f.q ?? "").toLowerCase()),
-  );
+  const rows = list.data?.items ?? [];
+  const refresh = () => cache.invalidateQueries({ queryKey: staffClientsKey(staff.email) });
+
   return (
     <>
       <AdminHeading
@@ -93,28 +99,17 @@ export function AdminClients() {
             <input
               aria-label="Search clients"
               placeholder="Search by name or Avionté ID"
-              value={f.q ?? ""}
+              value={search}
               onChange={(e) => set({ q: e.target.value })}
             />
           </label>
           {mayExport && (
             <Button
               onClick={() => {
-                download(
-                  "myyes-clients.csv",
-                  toCsv([
-                    ["Client Name", "Avionté ID", "Region", "Users", "Lightcast", "Status"],
-                    ...rows.map((c) => [
-                      c.name,
-                      c.avionteId,
-                      c.region,
-                      db.users.filter((u) => u.client === c.id).length,
-                      db.files.some((x) => x.region === db.mapping[c.id]) ? "Has File" : "None",
-                      c.active ? "Active" : "Inactive",
-                    ]),
-                  ]),
-                );
-                demo.log("admin", "export", "Clients (CSV)", { rows: rows.length });
+                void exportStaffClients(search).then((file) => {
+                  download("myyes-clients.csv", file);
+                  toast.success("Clients exported");
+                });
               }}
             >
               <Download size={15} />
@@ -122,89 +117,79 @@ export function AdminClients() {
             </Button>
           )}
         </div>
+        {list.isError && <p className="form-error">The client list could not be loaded.</p>}
         <DataTable
           label="Clients"
-          empty="No clients match your search."
-          head={["Client Name", "Avionté ID", "Region", "Users", "Lightcast", "Status", "Actions"]}
-          rows={rows.map((c) => {
-            const hasFile = db.files.some((x) => x.region === db.mapping[c.id]);
-            return {
-              key: c.id,
-              cells: [
-                <strong>{c.name}</strong>,
-                c.avionteId,
-                c.region,
-                db.users.filter((u) => u.client === c.id).length,
-                <Badge tone={hasFile ? "green" : "amber"}>{hasFile ? "Has File" : "None"}</Badge>,
-                manage ? (
-                  <Switch
-                    label={c.active ? "Active" : "Inactive"}
-                    checked={c.active}
-                    onChange={() =>
-                      setAsk({
-                        title: c.active ? "Deactivate client" : "Activate client",
-                        body: c.active
-                          ? `${c.name} portal users will not be able to sign in.`
-                          : `${c.name} portal users will be able to sign in again.`,
-                        action: c.active ? "Deactivate" : "Activate",
-                        run: () => {
-                          demo.setDb((d) => ({
-                            ...d,
-                            clients: d.clients.map((x) =>
-                              x.id === c.id
-                                ? {
-                                    ...x,
-                                    active: !x.active,
-                                    lifecycle: x.active ? "Suspended" : "Launched",
-                                  }
-                                : x,
-                            ),
-                          }));
-                          demo.log(
-                            "admin",
-                            c.active ? "client.deactivate" : "client.activate",
-                            c.name,
-                          );
-                          toast.success(`${c.name} ${c.active ? "deactivated" : "activated"}`);
-                        },
-                      })
-                    }
-                  />
-                ) : (
-                  <Badge tone={c.active ? "green" : "neutral"}>
-                    {c.active ? "Active" : "Inactive"}
-                  </Badge>
-                ),
-                <div className="table-actions">
-                  <Button onClick={() => set({ client: c.id, q: undefined })}>Detail</Button>
-                  {mayPreview(c) && (
-                    <Button onClick={() => setPreview(c)}>
-                      <Eye size={14} />
-                      Preview
-                    </Button>
-                  )}
-                </div>,
-              ],
-            };
-          })}
+          empty={list.isPending ? "Loading clients…" : "No clients match your search."}
+          head={["Client Name", "Avionté ID", "Branch", "Users", "Sites", "Status", "Actions"]}
+          rows={rows.map((c) => ({
+            key: String(c.id),
+            cells: [
+              <strong key="n">{c.name}</strong>,
+              c.avionteCompanyId ?? "—",
+              c.branchName,
+              c.userCount,
+              c.siteCount,
+              manage ? (
+                <Switch
+                  key="s"
+                  label={c.isActive ? "Active" : "Inactive"}
+                  checked={c.isActive}
+                  onChange={() =>
+                    setAsk({
+                      title: c.isActive ? "Deactivate client" : "Activate client",
+                      body: c.isActive
+                        ? `${c.name} portal users will not be able to sign in.`
+                        : `${c.name} portal users will be able to sign in again.`,
+                      action: c.isActive ? "Deactivate" : "Activate",
+                      run: () => {
+                        void setStaffClientActive(c.id, !c.isActive).then(() => {
+                          void refresh();
+                          toast.success(`${c.name} ${c.isActive ? "deactivated" : "activated"}`);
+                        });
+                      },
+                    })
+                  }
+                />
+              ) : (
+                <Badge tone={c.isActive ? "green" : "neutral"}>
+                  {c.isActive ? "Active" : "Inactive"}
+                </Badge>
+              ),
+              <div className="table-actions" key="a">
+                <Button onClick={() => set({ client: String(c.id), q: undefined })}>Detail</Button>
+                {mayPreviewClient(staff, c.name) && c.isActive && (
+                  <Button
+                    onClick={() => {
+                      void getStaffClient(c.id).then((detail) => setPreview(detail));
+                    }}
+                  >
+                    <Eye size={14} />
+                    Preview
+                  </Button>
+                )}
+              </div>,
+            ],
+          }))}
         />
       </Section>
-      <DeployWizard open={deploy} onClose={() => setDeploy(false)} />
+      <DeployWizard open={deploy} onClose={() => setDeploy(false)} onDone={refresh} />
       <PreviewLauncher client={preview} onClose={() => setPreview(null)} />
       <Confirm ask={ask} onClose={() => setAsk(null)} />
     </>
   );
 }
 
-function PreviewLauncher({ client, onClose }: { client: Client | null; onClose: () => void }) {
+function PreviewLauncher({
+  client,
+  onClose,
+}: {
+  client: StaffClientDetail | null;
+  onClose: () => void;
+}) {
   const demo = useDemo();
   const navigate = useNavigate();
-  const [scope, setScope] = useState("Client-wide");
-  const [pages, setPages] = useState<string[] | null>(null);
-  const [start, setStart] = useState<PageKey>("dashboard");
-  const [minutes, setMinutes] = useState(60);
   const [reason, setReason] = useState("");
-  const [mode, setMode] = useState<"read_only" | "operational">("read_only");
   const staff = demo.staff;
   if (!client || !staff)
     return (
@@ -212,103 +197,23 @@ function PreviewLauncher({ client, onClose }: { client: Client | null; onClose: 
         {null}
       </Modal>
     );
-  const allowed = pages ?? client.features;
   return (
-    <Modal wide title={`View as client · ${client.name}`} open onClose={onClose}>
+    <Modal title={`View as client · ${client.name}`} open onClose={onClose}>
       <form
         className="form-grid"
         onSubmit={(e) => {
           e.preventDefault();
-          const startPage = allowed.includes(start) ? start : "dashboard";
-          demo.setDb((d) => ({
-            ...d,
-            leases: [
-              {
-                id: `PL-${d.leases.length + 1}`,
-                staff: staff.name,
-                client: client.id,
-                mode,
-                scope,
-                pages: allowed,
-                start: startPage,
-                reason: reason.trim(),
-                started: NOW,
-                lastUsed: NOW,
-                expires: new Date(new Date(NOW).getTime() + minutes * 60000).toISOString(),
-              },
-              ...d.leases.map((l) =>
-                l.staff === staff.name && !l.revoked
-                  ? { ...l, revoked: "Replaced by a new preview" }
-                  : l,
-              ),
-            ],
-          }));
-          demo.log("admin", "preview.start", client.name, { mode, minutes, scope });
-          demo.setCompany(client.name);
-          demo.setClient(previewUser(staff, allowed));
-          demo.setPreview(mode === "read_only");
-          demo.setOperational(mode === "operational");
-          onClose();
-          navigate({ to: portalPaths[startPage] });
+          void selectPreviewClient(client.id).then(() => {
+            demo.setCompany(client.name);
+            demo.setClient(previewUser(staff, previewPages(client.pages)));
+            demo.setPreview(true);
+            demo.setOperational(false);
+            onClose();
+            navigate({ to: "/portal/dashboard" });
+          });
         }}
       >
-        <p>
-          A preview replaces any other preview you have open. This demo opens it in the same tab.
-        </p>
-        <div className="form-row">
-          <label>
-            Location scope
-            <select value={scope} onChange={(e) => setScope(e.target.value)}>
-              {["Client-wide", "One location", "Selected locations", "All locations"].map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Starting page
-            <select value={start} onChange={(e) => setStart(e.target.value as PageKey)}>
-              {pageKeys
-                .filter((p) => allowed.includes(p[0]))
-                .map((p) => (
-                  <option key={p[0]} value={p[0]}>
-                    {p[1]}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <label>
-            Duration (15-120 minutes)
-            <input
-              type="number"
-              min={15}
-              max={120}
-              step={5}
-              required
-              value={minutes}
-              onChange={(e) => setMinutes(Number(e.target.value))}
-            />
-          </label>
-        </div>
-        <fieldset className="check-grid">
-          <legend>Allowed pages</legend>
-          {pageKeys
-            .filter((p) => client.features.includes(p[0]))
-            .map(([key, label]) => (
-              <label key={key}>
-                <input
-                  type="checkbox"
-                  checked={allowed.includes(key)}
-                  disabled={key === "dashboard"}
-                  onChange={(e) =>
-                    setPages(
-                      e.target.checked ? [...allowed, key] : allowed.filter((k) => k !== key),
-                    )
-                  }
-                />
-                {label}
-              </label>
-            ))}
-        </fieldset>
+        <p>A preview opens this client’s portal read-only. Give a reason for the audit log.</p>
         <label>
           Reason (3-240 characters)
           <textarea
@@ -319,29 +224,6 @@ function PreviewLauncher({ client, onClose }: { client: Client | null; onClose: 
             onChange={(e) => setReason(e.target.value)}
           />
         </label>
-        <fieldset className="check-grid">
-          <legend>Mode</legend>
-          <label>
-            <input
-              type="radio"
-              name="mode"
-              checked={mode === "read_only"}
-              onChange={() => setMode("read_only")}
-            />
-            Read-only
-          </label>
-          {can(staff, "operational-preview") && (
-            <label>
-              <input
-                type="radio"
-                name="mode"
-                checked={mode === "operational"}
-                onChange={() => setMode("operational")}
-              />
-              Operational · actions are live
-            </label>
-          )}
-        </fieldset>
         <div className="form-actions">
           <Button onClick={onClose}>Cancel</Button>
           <Button primary type="submit">
@@ -353,17 +235,28 @@ function PreviewLauncher({ client, onClose }: { client: Client | null; onClose: 
   );
 }
 
-function DeployWizard({ open, onClose }: { open: boolean; onClose: () => void }) {
+function DeployWizard({
+  open,
+  onClose,
+  onDone,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onDone: () => void;
+}) {
   const demo = useDemo();
-  const invite = useInviteToast();
+  const staff = demo.staff!;
   const [q, setQ] = useState("");
-  const [company, setCompany] = useState<(typeof avionteCompanies)[number] | null>(null);
+  const [company, setCompany] = useState<CompanyHit | null>(null);
   const [error, setError] = useState("");
+  const scope = useQuery({ ...staffScopeOptions(staff.email), enabled: open });
+  const hits = useQuery({ ...companySearchOptions(staff.email, q), enabled: open && !company });
   const [form, setForm] = useState({
     name: "",
     region: "",
-    branch: "",
-    features: pagePresets["Enable All"] ?? [],
+    branchId: 0,
+    pages: [] as string[],
+    site: "Main",
     first: "",
     last: "",
     email: "",
@@ -374,9 +267,7 @@ function DeployWizard({ open, onClose }: { open: boolean; onClose: () => void })
     setError("");
     onClose();
   };
-  const matches = q.trim()
-    ? avionteCompanies.filter((c) => `${c.name} ${c.id}`.toLowerCase().includes(q.toLowerCase()))
-    : [];
+  const branches = scope.data?.branches ?? [];
   return (
     <Modal
       wide
@@ -395,7 +286,7 @@ function DeployWizard({ open, onClose }: { open: boolean; onClose: () => void })
                 setQ(e.target.value);
                 setError("");
               }}
-              placeholder="e.g. Cascade or 7000303"
+              placeholder="e.g. Warehouse or 1003"
             />
           </label>
           {error && (
@@ -404,30 +295,39 @@ function DeployWizard({ open, onClose }: { open: boolean; onClose: () => void })
             </p>
           )}
           <div className="search-results">
-            {matches.map((c) => (
+            {(hits.data ?? []).map((c) => (
               <button
-                key={c.id}
+                key={c.companyKey}
                 type="button"
                 className="result-row"
                 onClick={() => {
-                  if (demo.db.clients.some((x) => x.avionteId === c.id))
-                    return setError(`Avionté ID ${c.id} is already deployed as ${c.name}.`);
+                  if (c.deployedAs)
+                    return setError(
+                      `Avionté ID ${c.companyKey} is already deployed as ${c.deployedAs}.`,
+                    );
+                  const branch = branches.find((b) => b.name === c.branch) ??
+                    branches[0] ?? { id: 0, name: "" };
                   setCompany(c);
                   setForm({
                     ...form,
                     name: c.name,
-                    branch: c.branch,
-                    region: branchRegion[c.branch] ?? "",
+                    branchId: branch.id,
+                    region: c.branch,
+                    pages: presetPages(
+                      "Enable All",
+                      CLIENT_PAGES.map((page) => page.code),
+                    ),
                   });
                 }}
               >
                 <strong>{c.name}</strong>
                 <small>
-                  Avionté #{c.id} · {c.branch} branch
+                  Avionté #{c.companyKey} · {c.branch || "No branch"} · {c.activeHeadcount} working
+                  {c.deployedAs ? ` · already ${c.deployedAs}` : ""}
                 </small>
               </button>
             ))}
-            {q.trim() && matches.length === 0 && (
+            {q.trim().length >= 2 && hits.isSuccess && hits.data.length === 0 && (
               <p className="panel-note">No company matches “{q}”.</p>
             )}
           </div>
@@ -437,89 +337,40 @@ function DeployWizard({ open, onClose }: { open: boolean; onClose: () => void })
           className="form-grid"
           onSubmit={(e) => {
             e.preventDefault();
-            const id = company.id;
-            const token = `inv-${id}`;
-            demo.setDb((d) => ({
-              ...d,
-              clients: [
-                ...d.clients,
-                {
-                  id,
-                  avionteId: company.id,
-                  name: form.name,
-                  region: form.region,
-                  branch: form.branch,
-                  industry: "Other",
-                  contractStart: "2026-12-10",
-                  billing: "Weekly",
-                  primary: {
-                    name: `${form.first} ${form.last}`.trim(),
-                    email: form.email,
-                    phone: "",
-                  },
-                  secondary: { name: "", email: "", phone: "" },
-                  notes: "",
-                  features: form.features,
-                  flags: { multiLocation: false, timerack: false, whippy: false },
-                  active: true,
-                  lifecycle: "Setup",
-                  headcount: null,
-                  starts30: null,
-                  terms30: null,
-                  openOrders: null,
-                  health: {
-                    daysSinceLogin: null,
-                    loginsLast30: 0,
-                    featuresUsed: 0,
-                    featuresEnabled: form.features.length,
-                    daysSinceQuestion: null,
-                    exportsLast30: 0,
-                    userGrowth: 0,
-                  },
-                  trend: 0,
-                  lastLogin: null,
-                  nps: {
-                    score: null,
-                    responses: 0,
-                    promoters: 0,
-                    detractors: 0,
-                    avg: null,
-                    last: null,
-                  },
-                  claims: { total: 0, indemnity: 0, medical: 0, denied: 0, status: "No claims" },
-                },
-              ],
-              users: form.email
-                ? [
-                    ...d.users,
-                    {
-                      id: `PU-${200 + d.users.length}`,
+            void deployStaffClient({
+              name: form.name,
+              avionteCompanyId: company.companyKey,
+              branchId: form.branchId,
+              region: form.region,
+              pages: form.pages,
+              firstSite: { name: form.site },
+              ...(form.email
+                ? {
+                    firstAdmin: {
                       email: form.email,
-                      first: form.first,
-                      last: form.last,
-                      client: id,
-                      role: "admin",
-                      type: "external",
-                      pages: null,
-                      status: "Pending",
-                      lastLogin: null,
-                      scope: "all",
-                      sessions: 0,
-                      token,
-                      tokenExpires: addHours(NOW, INVITE_HOURS),
+                      firstName: form.first,
+                      lastName: form.last,
                     },
-                  ]
-                : d.users,
-            }));
-            demo.log("admin", "client.deploy", form.name, {
-              avionteId: company.id,
-              pages: form.features.length,
-            });
-            toast.success(`${form.name} deployed`);
-            if (form.email) void invite(form.email, token);
-            close();
+                  }
+                : {}),
+            })
+              .then((created) => {
+                toast.success(
+                  created.invite === "failed"
+                    ? `${created.name} deployed, but the first admin invite failed`
+                    : `${created.name} deployed`,
+                );
+                onDone();
+                close();
+              })
+              .catch((err: Error) => setError(err.message));
           }}
         >
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
           <div className="form-row">
             <label>
               Client Name
@@ -532,32 +383,38 @@ function DeployWizard({ open, onClose }: { open: boolean; onClose: () => void })
             <label>
               Branch
               <select
-                value={form.branch}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    branch: e.target.value,
-                    region: branchRegion[e.target.value] ?? form.region,
-                  })
-                }
+                required
+                value={form.branchId || ""}
+                onChange={(e) => setForm({ ...form, branchId: Number(e.target.value) })}
               >
-                {Object.keys(branchRegion).map((b) => (
-                  <option key={b}>{b}</option>
+                <option value="">Choose a branch</option>
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
                 ))}
               </select>
             </label>
             <label>
-              Region (suggested from branch)
+              Region
               <input
-                required
                 value={form.region}
                 onChange={(e) => setForm({ ...form, region: e.target.value })}
               />
             </label>
           </div>
+          <label>
+            First site
+            <input
+              required
+              value={form.site}
+              onChange={(e) => setForm({ ...form, site: e.target.value })}
+            />
+          </label>
           <PageGrid
-            features={form.features}
-            onChange={(features) => setForm({ ...form, features })}
+            pages={CLIENT_PAGES}
+            features={form.pages}
+            onChange={(pages) => setForm({ ...form, pages })}
           />
           <fieldset className="form-row">
             <legend>First Admin Contact (optional) — creates and invites a client admin</legend>
@@ -587,7 +444,9 @@ function DeployWizard({ open, onClose }: { open: boolean; onClose: () => void })
             </label>
           </fieldset>
           <div className="form-actions">
-            <Button onClick={() => setCompany(null)}>Back</Button>
+            <Button type="button" onClick={() => setCompany(null)}>
+              Back
+            </Button>
             <Button primary type="submit">
               Deploy client
             </Button>
@@ -599,125 +458,78 @@ function DeployWizard({ open, onClose }: { open: boolean; onClose: () => void })
 }
 
 export function PageGrid({
+  pages,
   features,
   onChange,
   disabled = false,
 }: {
+  pages: { code: string; name: string }[];
   features: string[];
   onChange: (f: string[]) => void;
   disabled?: boolean;
 }) {
+  const all = pages.length ? pages.map((p) => p.code) : features;
+  const labels = pages.length
+    ? pages
+    : features.map((code) => ({ code, name: code.replaceAll("_", " ") }));
   return (
     <fieldset className="check-grid" disabled={disabled}>
       <legend>Page access</legend>
       <div className="preset-row">
-        {Object.entries(pagePresets).map(([name, keys]) => (
-          <Button key={name} disabled={disabled} onClick={() => onChange(keys)}>
+        {Object.keys(PAGE_PRESETS).map((name) => (
+          <Button
+            key={name}
+            type="button"
+            disabled={disabled}
+            onClick={() => onChange(presetPages(name, all))}
+          >
             {name}
           </Button>
         ))}
       </div>
-      {pageKeys.map(([key, label]) => (
-        <label key={key}>
+      {labels.map((page) => (
+        <label key={page.code}>
           <input
             type="checkbox"
-            checked={features.includes(key) || lockedPages.includes(key)}
-            disabled={lockedPages.includes(key)}
+            checked={features.includes(page.code) || LOCKED_PAGES.includes(page.code)}
+            disabled={LOCKED_PAGES.includes(page.code)}
             onChange={(e) =>
-              onChange(e.target.checked ? [...features, key] : features.filter((k) => k !== key))
+              onChange(
+                e.target.checked
+                  ? [...features, page.code]
+                  : features.filter((code) => code !== page.code),
+              )
             }
           />
-          {label}
-          {lockedPages.includes(key) && <small> (always on)</small>}
+          {page.name}
+          {LOCKED_PAGES.includes(page.code) && <small> (always on)</small>}
         </label>
       ))}
     </fieldset>
   );
 }
 
-function ClientDetail({
-  client,
-  manage,
-  onPreview,
-}: {
-  client: Client;
-  manage: boolean;
-  onPreview: (() => void) | null;
-}) {
+function ClientDetail({ id }: { id: number }) {
   const demo = useDemo();
-  const invite = useInviteToast();
+  const staff = demo.staff!;
   const [f, set] = useFilters();
-  const [draft, setDraft] = useState<Client | null>(null);
-  const [assign, setAssign] = useState(false);
+  const cache = useQueryClient();
+  const detail = useQuery(staffClientOptions(staff.email, id));
+  const scope = useQuery(staffScopeOptions(staff.email));
+  const [draft, setDraft] = useState<StaffClientDetail | null>(null);
+  const [preview, setPreview] = useState(false);
   const [ask, setAsk] = useState<Ask>(null);
-  const staff = demo.staff;
-  if (!staff) return null;
-  const { db } = demo;
+  const [siteName, setSiteName] = useState("");
+  const manage = can(staff, "manage-clients");
   const tab = f.tab ?? "overview";
-  const manageUsers = can(staff, "manage-users");
+  const client = detail.data;
+  const refresh = (next?: StaffClientDetail) => {
+    if (next) cache.setQueryData(staffClientOptions(staff.email, id).queryKey, next);
+    void cache.invalidateQueries({ queryKey: staffClientsKey(staff.email) });
+  };
+  if (detail.isPending) return <p>Loading client…</p>;
+  if (!client) return <p className="form-error">This client could not be loaded.</p>;
   const c = draft ?? client;
-  const patch = (p: Partial<Client>, action: string, details: Record<string, unknown> = {}) => {
-    demo.setDb((d) => ({
-      ...d,
-      clients: d.clients.map((x) => (x.id === client.id ? { ...x, ...p } : x)),
-    }));
-    demo.log("admin", action, client.name, details);
-  };
-  const assignments = db.assignments.filter((a) => a.client === client.id);
-  const setAssignment = (email: string, p: Partial<(typeof assignments)[number]>) => {
-    demo.setDb((d) => ({
-      ...d,
-      assignments: d.assignments.map((a) =>
-        a.client !== client.id
-          ? a
-          : a.staff === email
-            ? { ...a, ...p }
-            : p.primary
-              ? { ...a, primary: false }
-              : a,
-      ),
-    }));
-    demo.log("admin", "assignment.update", client.name, { staff: email, ...p });
-  };
-  const users = db.users.filter((u) => u.client === client.id);
-  const setUser = (id: string, p: Partial<PortalUser>, action: string) => {
-    demo.setDb((d) => ({ ...d, users: d.users.map((u) => (u.id === id ? { ...u, ...p } : u)) }));
-    demo.log("admin", action, users.find((u) => u.id === id)?.email ?? id);
-  };
-  const locations = db.locations.filter((l) => l.client === client.id);
-  const text = (
-    label: string,
-    key: "region" | "branch" | "contractStart" | "notes",
-    type = "text",
-  ) => (
-    <label>
-      {label}
-      <input
-        type={type}
-        disabled={!draft}
-        value={c[key]}
-        onChange={(e) => draft && setDraft({ ...draft, [key]: e.target.value })}
-      />
-    </label>
-  );
-  const contact = (label: string, key: "primary" | "secondary") => (
-    <fieldset className="form-row">
-      <legend>{label} contact</legend>
-      {(["name", "email", "phone"] as const).map((k) => (
-        <label key={k}>
-          {k[0]?.toUpperCase() + k.slice(1)}
-          <input
-            disabled={!draft}
-            value={c[key][k]}
-            placeholder={draft ? "" : "Not provided"}
-            onChange={(e) =>
-              draft && setDraft({ ...draft, [key]: { ...draft[key], [k]: e.target.value } })
-            }
-          />
-        </label>
-      ))}
-    </fieldset>
-  );
   return (
     <>
       <button
@@ -728,14 +540,14 @@ function ClientDetail({
       </button>
       <AdminHeading
         title={client.name}
-        purpose={`Avionté #${client.avionteId} · ${client.branch} branch · ${client.lifecycle}`}
+        purpose={`Avionté #${client.avionteCompanyId ?? "—"} · ${client.branchName} branch`}
         about={about}
       >
-        <Badge tone={client.active ? "green" : "neutral"}>
-          {client.active ? "Active" : "Inactive"}
+        <Badge tone={client.isActive ? "green" : "neutral"}>
+          {client.isActive ? "Active" : "Inactive"}
         </Badge>
-        {onPreview && (
-          <Button onClick={onPreview}>
+        {mayPreviewClient(staff, client.name) && client.isActive && (
+          <Button onClick={() => setPreview(true)}>
             <Eye size={15} />
             Preview Portal as {client.name}
           </Button>
@@ -747,20 +559,20 @@ function ClientDetail({
         onChange={(t) => set({ tab: t === "overview" ? undefined : t })}
         tabs={[
           ["overview", "Overview"],
-          ["staff", "Staff & Access"],
+          ["pages", "Page access"],
+          ["staff", "Staff"],
           ...(can(staff, "users") ? [["users", "Portal Users"] as [string, string]] : []),
           ["locations", "Locations"],
-          ["timeline", "Client 360"],
         ]}
       />
       {tab === "overview" && (
         <>
           <Kpis
             items={[
-              { label: "Headcount", value: client.headcount ?? "Unavailable" },
-              { label: "Starts (30d)", value: client.starts30 ?? "Unavailable" },
-              { label: "Terms (30d)", value: client.terms30 ?? "Unavailable" },
-              { label: "Open Orders", value: client.openOrders ?? "Unavailable" },
+              { label: "Headcount", value: client.stats.headcount },
+              { label: "Open Orders", value: client.stats.openOrders },
+              { label: "Users", value: client.userCount },
+              { label: "Sites", value: client.siteCount },
             ]}
           />
           <Section
@@ -773,9 +585,25 @@ function ClientDetail({
                     <Button
                       primary
                       onClick={() => {
-                        patch(draft, "client.edit");
-                        setDraft(null);
-                        toast.success("Client details saved");
+                        void saveStaffClient(client.id, {
+                          name: draft.name,
+                          branchId: draft.branchId,
+                          region: draft.region,
+                          industry: draft.industry,
+                          billing: draft.billing,
+                          contractStart: draft.contractStart,
+                          primaryContactName: draft.primaryContactName,
+                          primaryContactEmail: draft.primaryContactEmail,
+                          primaryContactPhone: draft.primaryContactPhone,
+                          secondaryContactName: draft.secondaryContactName,
+                          secondaryContactEmail: draft.secondaryContactEmail,
+                          secondaryContactPhone: draft.secondaryContactPhone,
+                          notes: draft.notes,
+                        }).then((saved) => {
+                          setDraft(null);
+                          refresh(saved);
+                          toast.success("Client details saved");
+                        });
                       }}
                     >
                       Save
@@ -792,11 +620,41 @@ function ClientDetail({
             <div className="form-grid panel-form">
               <div className="form-row">
                 <label>
-                  Avionté ID
-                  <input disabled value={c.avionteId} />
+                  Client name
+                  <input
+                    disabled={!draft}
+                    value={c.name}
+                    onChange={(e) => draft && setDraft({ ...draft, name: e.target.value })}
+                  />
                 </label>
-                {text("Region", "region")}
-                {text("Branch", "branch")}
+                <label>
+                  Avionté ID
+                  <input disabled value={c.avionteCompanyId ?? ""} />
+                </label>
+                <label>
+                  Branch
+                  <select
+                    disabled={!draft}
+                    value={c.branchId}
+                    onChange={(e) =>
+                      draft && setDraft({ ...draft, branchId: Number(e.target.value) })
+                    }
+                  >
+                    {(scope.data?.branches ?? [{ id: c.branchId, name: c.branchName }]).map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Region
+                  <input
+                    disabled={!draft}
+                    value={c.region}
+                    onChange={(e) => draft && setDraft({ ...draft, region: e.target.value })}
+                  />
+                </label>
               </div>
               <div className="form-row">
                 <label>
@@ -806,33 +664,81 @@ function ClientDetail({
                     value={c.industry}
                     onChange={(e) => draft && setDraft({ ...draft, industry: e.target.value })}
                   >
-                    {industries.map((i) => (
+                    <option value="">Not set</option>
+                    {INDUSTRIES.map((i) => (
                       <option key={i}>{i}</option>
                     ))}
                   </select>
                 </label>
-                {text("Contract Start", "contractStart", "date")}
                 <label>
-                  Billing Frequency
+                  Contract start
+                  <input
+                    type="date"
+                    disabled={!draft}
+                    value={c.contractStart ?? ""}
+                    onChange={(e) =>
+                      draft && setDraft({ ...draft, contractStart: e.target.value || null })
+                    }
+                  />
+                </label>
+                <label>
+                  Billing frequency
                   <select
                     disabled={!draft}
                     value={c.billing}
                     onChange={(e) => draft && setDraft({ ...draft, billing: e.target.value })}
                   >
-                    {["Weekly", "Biweekly", "Monthly"].map((i) => (
+                    <option value="">Not set</option>
+                    {BILLING.map((i) => (
                       <option key={i}>{i}</option>
                     ))}
                   </select>
                 </label>
               </div>
-              {contact("Primary", "primary")}
-              {contact("Secondary", "secondary")}
+              {(
+                [
+                  ["Primary", "primaryContactName", "primaryContactEmail", "primaryContactPhone"],
+                  [
+                    "Secondary",
+                    "secondaryContactName",
+                    "secondaryContactEmail",
+                    "secondaryContactPhone",
+                  ],
+                ] as const
+              ).map(([label, name, email, phone]) => (
+                <fieldset className="form-row" key={label}>
+                  <legend>{label} contact</legend>
+                  <label>
+                    Name
+                    <input
+                      disabled={!draft}
+                      value={c[name]}
+                      onChange={(e) => draft && setDraft({ ...draft, [name]: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Email
+                    <input
+                      disabled={!draft}
+                      value={c[email]}
+                      onChange={(e) => draft && setDraft({ ...draft, [email]: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Phone
+                    <input
+                      disabled={!draft}
+                      value={c[phone]}
+                      onChange={(e) => draft && setDraft({ ...draft, [phone]: e.target.value })}
+                    />
+                  </label>
+                </fieldset>
+              ))}
               <label>
-                Account Notes
+                Account notes
                 <textarea
                   disabled={!draft}
                   value={c.notes}
-                  placeholder={draft ? "" : "No notes"}
                   onChange={(e) => draft && setDraft({ ...draft, notes: e.target.value })}
                 />
               </label>
@@ -840,456 +746,157 @@ function ClientDetail({
           </Section>
         </>
       )}
-      {tab === "staff" && (
-        <>
-          <Section
-            title="Assigned staff"
-            action={
-              manage ? (
-                <Button primary onClick={() => setAssign(true)}>
-                  <Plus size={15} />
-                  Assign Staff
-                </Button>
-              ) : (
-                <Badge>Read only</Badge>
-              )
-            }
-          >
-            <DataTable
-              label="Assigned staff"
-              empty="No staff assigned to this client."
-              head={["Name", "Email", "Role", "Receive notifications", "Allow portal preview", ""]}
-              rows={assignments.map((a) => {
-                const person = db.staff.find((s) => s.email === a.staff);
-                const viewer = a.role === "ticket_viewer";
-                return {
-                  key: a.staff,
-                  cells: [
-                    <span>
-                      <strong>{person?.name ?? a.staff}</strong>{" "}
-                      {a.primary && <Badge tone="green">Primary</Badge>}{" "}
-                      {person && !person.active && <Badge tone="rose">Inactive</Badge>}
-                    </span>,
-                    a.staff,
-                    <Badge>{roleLabel(a.role)}</Badge>,
-                    <Switch
-                      label={a.notify ? "On" : "Off"}
-                      checked={a.notify}
-                      disabled={!manage || viewer}
-                      onChange={(v) => setAssignment(a.staff, { notify: v })}
-                    />,
-                    <Switch
-                      label={a.preview ? "Allowed" : "Not allowed"}
-                      checked={a.preview}
-                      disabled={!manage || viewer}
-                      onChange={(v) => setAssignment(a.staff, { preview: v })}
-                    />,
-                    manage && (
-                      <div className="table-actions">
-                        {!a.primary && !viewer && (
-                          <Button onClick={() => setAssignment(a.staff, { primary: true })}>
-                            Make primary
-                          </Button>
-                        )}
-                        <Button
-                          onClick={() =>
-                            setAsk({
-                              title: "Remove staff assignment",
-                              body: `${person?.name ?? a.staff} will lose access to ${client.name}.`,
-                              action: "Remove",
-                              run: () => {
-                                demo.setDb((d) => ({
-                                  ...d,
-                                  assignments: d.assignments.filter(
-                                    (x) => !(x.client === client.id && x.staff === a.staff),
-                                  ),
-                                }));
-                                demo.log("admin", "assignment.remove", client.name, {
-                                  staff: a.staff,
-                                });
-                                toast.success("Assignment removed");
-                              },
-                            })
-                          }
-                        >
-                          Remove
-                        </Button>
-                      </div>
-                    ),
-                  ],
-                };
-              })}
-            />
-          </Section>
-          <Section
-            title="Page Access"
-            subtitle="The client sidebar updates the next time a portal page loads."
-          >
-            <div className="panel-form">
-              <PageGrid
-                disabled={!manage}
-                features={client.features}
-                onChange={(features) => {
-                  patch({ features: [...new Set([...features, ...lockedPages])] }, "client.pages", {
-                    pages: features.length,
-                  });
+      {tab === "pages" && (
+        <Section
+          title="Page Access"
+          subtitle="The client sidebar updates the next time a portal page loads."
+        >
+          <div className="panel-form">
+            <PageGrid
+              pages={client.pages}
+              features={client.pages.filter((p) => p.isEnabled).map((p) => p.code)}
+              disabled={!manage}
+              onChange={(features) => {
+                void saveClientPages(
+                  client.id,
+                  client.pages.map((page) => ({
+                    code: page.code,
+                    isEnabled: features.includes(page.code) || LOCKED_PAGES.includes(page.code),
+                  })),
+                ).then(() => {
+                  refresh();
                   toast.success("Page access updated");
-                }}
-              />
-            </div>
-          </Section>
-          <Section title="Feature Flags">
-            <div className="panel-form switch-list">
-              {(
-                [
-                  ["multiLocation", "Multi-Location"],
-                  ["timerack", "TimeRack ID"],
-                  ["whippy", "Whippy SMS"],
-                ] as const
-              ).map(([key, label]) => (
-                <Switch
-                  key={key}
-                  label={label}
-                  checked={client.flags[key]}
-                  disabled={!manage}
-                  onChange={(v) => {
-                    patch({ flags: { ...client.flags, [key]: v } }, "client.flag", {
-                      flag: key,
-                      on: v,
-                    });
-                    toast.success(`${label} ${v ? "enabled" : "disabled"}`);
-                  }}
-                />
-              ))}
-            </div>
-          </Section>
-        </>
+                });
+              }}
+            />
+          </div>
+        </Section>
       )}
-      {tab === "users" && can(staff, "users") && staff.platformRole && (
-        <PlatformUsers company={client.name} />
-      )}
-      {tab === "users" && !staff.platformRole && (
-        <Section title="Portal Users" action={<Badge>{users.length} users</Badge>}>
+      {tab === "staff" && (
+        <Section
+          title="Assigned staff"
+          subtitle="Staff assignments are kept on the Assignments page."
+        >
           <DataTable
-            label="Portal users"
-            empty="No portal users yet."
-            head={["Name", "Email", "Role", "Status", ""]}
-            rows={users.map((u) => ({
-              key: u.id,
+            label="Assigned staff"
+            empty="No staff assigned to this client."
+            head={["Name", "Email", "Role", "Portal preview"]}
+            rows={client.staff.map((person) => ({
+              key: String(person.id),
               cells: [
-                <strong>
-                  {u.first} {u.last}
-                </strong>,
-                u.email,
-                <Badge>{u.role === "admin" ? "Client Admin" : "Client Viewer"}</Badge>,
-                <Badge
-                  tone={
-                    u.status === "Active" ? "green" : u.status === "Pending" ? "amber" : "neutral"
-                  }
-                >
-                  {u.status}
-                </Badge>,
-                manageUsers && (
-                  <div className="table-actions">
-                    {u.status !== "Pending" && (
-                      <Button
-                        onClick={() => {
-                          setUser(
-                            u.id,
-                            { status: u.status === "Active" ? "Inactive" : "Active", sessions: 0 },
-                            "user.toggle",
+                `${person.firstName} ${person.lastName}`.trim(),
+                person.email,
+                person.roleName,
+                person.canPreview ? "Allowed" : "Not allowed",
+              ],
+            }))}
+          />
+        </Section>
+      )}
+      {tab === "users" && can(staff, "users") && (
+        <PlatformUsers company={client.name} companyId={client.id} />
+      )}
+      {tab === "locations" && (
+        <Section
+          title="Sites"
+          subtitle="Each site is a location this client can use for orders, headcount and user access."
+        >
+          {manage && (
+            <form
+              className="table-toolbar"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!siteName.trim()) return;
+                void addClientSite(client.id, { name: siteName.trim() }).then((saved) => {
+                  setSiteName("");
+                  refresh(saved);
+                  toast.success("Site added");
+                });
+              }}
+            >
+              <label className="search-field">
+                <input
+                  aria-label="New site name"
+                  placeholder="New site name"
+                  value={siteName}
+                  onChange={(e) => setSiteName(e.target.value)}
+                />
+              </label>
+              <Button primary type="submit">
+                <Plus size={15} />
+                Add site
+              </Button>
+            </form>
+          )}
+          <DataTable
+            label="Sites"
+            empty="No sites set up for this client."
+            head={["Site", "Address", "Contact", "Status"]}
+            rows={client.sites.map((site) => ({
+              key: String(site.id),
+              cells: [
+                manage ? (
+                  <input
+                    aria-label={`Name of ${site.name}`}
+                    defaultValue={site.name}
+                    onBlur={(e) => {
+                      const name = e.target.value.trim();
+                      if (name && name !== site.name)
+                        void saveClientSite(client.id, site.id, { name }).then(refresh);
+                    }}
+                  />
+                ) : (
+                  site.name
+                ),
+                manage ? (
+                  <input
+                    aria-label={`Address of ${site.name}`}
+                    defaultValue={site.address}
+                    onBlur={(e) => {
+                      if (e.target.value !== site.address)
+                        void saveClientSite(client.id, site.id, { address: e.target.value }).then(
+                          refresh,
+                        );
+                    }}
+                  />
+                ) : (
+                  site.address || "—"
+                ),
+                site.contactName || "—",
+                manage ? (
+                  <Switch
+                    label={site.isActive ? "Active" : "Inactive"}
+                    checked={site.isActive}
+                    onChange={() =>
+                      setAsk({
+                        title: site.isActive ? "Deactivate site" : "Activate site",
+                        body: `${site.name} will ${site.isActive ? "no longer" : "again"} be available for this client.`,
+                        action: site.isActive ? "Deactivate" : "Activate",
+                        run: () => {
+                          void setClientSiteActive(client.id, site.id, !site.isActive).then(
+                            (saved) => {
+                              refresh(saved);
+                              toast.success(
+                                `${site.name} ${site.isActive ? "deactivated" : "activated"}`,
+                              );
+                            },
                           );
-                          toast.success(
-                            `${u.email} ${u.status === "Active" ? "deactivated" : "activated"}`,
-                          );
-                        }}
-                      >
-                        {u.status === "Active" ? "Deactivate" : "Activate"}
-                      </Button>
-                    )}
-                    {u.status === "Active" && (
-                      <Button
-                        onClick={() => {
-                          setUser(u.id, { sessions: 0 }, "user.reset_password");
-                          toast.success("Email sent (simulated)", {
-                            description: `Password reset link sent to ${u.email}. Their sessions were ended.`,
-                          });
-                        }}
-                      >
-                        Reset PW
-                      </Button>
-                    )}
-                    {u.status === "Pending" && (
-                      <Button
-                        onClick={() => {
-                          const token = u.token ?? `inv-${u.id}`;
-                          setUser(
-                            u.id,
-                            { token, tokenExpires: addHours(NOW, INVITE_HOURS) },
-                            "user.resend_invite",
-                          );
-                          void invite(u.email, token);
-                        }}
-                      >
-                        Resend Invite
-                      </Button>
-                    )}
-                  </div>
+                        },
+                      })
+                    }
+                  />
+                ) : (
+                  <Badge tone={site.isActive ? "green" : "neutral"}>
+                    {site.isActive ? "Active" : "Inactive"}
+                  </Badge>
                 ),
               ],
             }))}
           />
         </Section>
       )}
-      {tab === "locations" && (
-        <>
-          <Section
-            title="Sites"
-            subtitle="Each site maps to a worksite in the staffing system and routes orders to one owner."
-          >
-            <DataTable
-              label="Sites"
-              empty="No sites set up for this client."
-              head={[
-                "Site",
-                "Site code",
-                "Servicing office",
-                "Source mapping",
-                "Order owner",
-                "Verified inbox",
-                "Hold",
-                "Status",
-              ]}
-              rows={locations.map((l) => {
-                const update = (p: Partial<typeof l>, action: string) => {
-                  demo.setDb((d) => ({
-                    ...d,
-                    locations: d.locations.map((x) => (x.id === l.id ? { ...x, ...p } : x)),
-                  }));
-                  demo.log("admin", action, `${client.name} · ${l.name}`, p);
-                };
-                return {
-                  key: l.id,
-                  cells: [
-                    <span>
-                      <strong>{l.name}</strong>
-                      <small>{l.city}</small>
-                    </span>,
-                    l.code,
-                    l.office,
-                    l.source,
-                    manage ? (
-                      <select
-                        aria-label={`Order owner for ${l.name}`}
-                        value={l.owner}
-                        onChange={(e) => update({ owner: e.target.value }, "location.routing")}
-                      >
-                        <option value="">No owner</option>
-                        {assignments
-                          .filter((a) => a.role !== "ticket_viewer")
-                          .map((a) => {
-                            const name = db.staff.find((s) => s.email === a.staff)?.name ?? a.staff;
-                            return <option key={a.staff}>{name}</option>;
-                          })}
-                      </select>
-                    ) : (
-                      l.owner || "No owner"
-                    ),
-                    l.inbox ? (
-                      <span>
-                        {l.inbox} <Badge tone="green">Verified</Badge>
-                      </span>
-                    ) : (
-                      <Badge tone="amber">No inbox</Badge>
-                    ),
-                    <Switch
-                      label={l.hold ? "On hold" : "Routing"}
-                      checked={l.hold}
-                      disabled={!manage}
-                      onChange={(v) => update({ hold: v }, "location.hold")}
-                    />,
-                    manage ? (
-                      <Switch
-                        label={l.active ? "Active" : "Inactive"}
-                        checked={l.active}
-                        onChange={() =>
-                          setAsk({
-                            title: l.active ? "Deactivate site" : "Activate site",
-                            body: `Activation changes for ${l.name} are reviewed. Give a reason.`,
-                            action: l.active ? "Deactivate" : "Activate",
-                            reason: true,
-                            run: (reason) => {
-                              update({ active: !l.active }, "location.activation");
-                              toast.success(
-                                `${l.name} ${l.active ? "deactivated" : "activated"}: ${reason}`,
-                              );
-                            },
-                          })
-                        }
-                      />
-                    ) : (
-                      <Badge tone={l.active ? "green" : "neutral"}>
-                        {l.active ? "Active" : "Inactive"}
-                      </Badge>
-                    ),
-                  ],
-                };
-              })}
-            />
-          </Section>
-          {staff.platformRole ? (
-            can(staff, "users") && <PlatformUsers company={client.name} />
-          ) : (
-            <Section title="User location scope" subtitle="Which sites each portal user can see.">
-              <DataTable
-                label="User location scope"
-                empty="No portal users yet."
-                head={["User", "Role", "Scope"]}
-                rows={users.map((u) => ({
-                  key: u.id,
-                  cells: [
-                    <strong>
-                      {u.first} {u.last}
-                    </strong>,
-                    u.role === "admin" ? "Client Admin" : "Client Viewer",
-                    manageUsers ? (
-                      <select
-                        aria-label={`Location scope for ${u.first} ${u.last}`}
-                        value={u.scope}
-                        onChange={(e) => {
-                          setUser(
-                            u.id,
-                            { scope: e.target.value as PortalUser["scope"] },
-                            "user.location_scope",
-                          );
-                          toast.success("Location scope updated");
-                        }}
-                      >
-                        <option value="all">All locations</option>
-                        <option value="selected">Selected locations</option>
-                        <option value="one">One location</option>
-                        <option value="none">No locations</option>
-                      </select>
-                    ) : (
-                      {
-                        all: "All locations",
-                        selected: "Selected locations",
-                        one: "One location",
-                        none: "No locations",
-                      }[u.scope]
-                    ),
-                  ],
-                }))}
-              />
-            </Section>
-          )}
-        </>
-      )}
-      {tab === "timeline" && <ClientTimeline client={client} />}
-      <AssignStaff client={client} open={assign} onClose={() => setAssign(false)} />
+      <PreviewLauncher client={preview ? client : null} onClose={() => setPreview(false)} />
       <Confirm ask={ask} onClose={() => setAsk(null)} />
     </>
-  );
-}
-
-function AssignStaff({
-  client,
-  open,
-  onClose,
-}: {
-  client: Client;
-  open: boolean;
-  onClose: () => void;
-}) {
-  const demo = useDemo();
-  const { db } = demo;
-  const free = db.staff.filter(
-    (s) => s.active && !db.assignments.some((a) => a.client === client.id && a.staff === s.email),
-  );
-  const [email, setEmail] = useState("");
-  const [role, setRole] = useState<Role>("account_manager");
-  const [flags, setFlags] = useState({ primary: false, notify: true, preview: true });
-  const picked = email || free[0]?.email || "";
-  const viewer = role === "ticket_viewer";
-  return (
-    <Modal title="Assign Staff" open={open} onClose={onClose}>
-      {free.length === 0 ? (
-        <p>Every active staff member is already assigned to this client.</p>
-      ) : (
-        <form
-          className="form-grid"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const primary = flags.primary && !viewer;
-            demo.setDb((d) => ({
-              ...d,
-              assignments: [
-                ...d.assignments.map((a) =>
-                  a.client === client.id && primary ? { ...a, primary: false } : a,
-                ),
-                {
-                  staff: picked,
-                  client: client.id,
-                  role,
-                  primary,
-                  notify: flags.notify && !viewer,
-                  preview: flags.preview && !viewer,
-                },
-              ],
-            }));
-            demo.log("admin", "assignment.create", client.name, { staff: picked, role });
-            toast.success("Staff assigned");
-            setEmail("");
-            onClose();
-          }}
-        >
-          <label>
-            Staff member
-            <select value={picked} onChange={(e) => setEmail(e.target.value)}>
-              {free.map((s) => (
-                <option key={s.email} value={s.email}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Role for this client
-            <select value={role} onChange={(e) => setRole(e.target.value as Role)}>
-              {(["account_manager", "executive", "support", "ticket_viewer"] as const).map((r) => (
-                <option key={r} value={r}>
-                  {roleLabel(r)}
-                </option>
-              ))}
-            </select>
-          </label>
-          {viewer && <p>Ticket viewers are never primary and receive no notifications.</p>}
-          <Switch
-            label="Primary"
-            checked={flags.primary && !viewer}
-            disabled={viewer}
-            onChange={(v) => setFlags({ ...flags, primary: v })}
-          />
-          <Switch
-            label="Receive notifications"
-            checked={flags.notify && !viewer}
-            disabled={viewer}
-            onChange={(v) => setFlags({ ...flags, notify: v })}
-          />
-          <Switch
-            label="Allow portal preview"
-            checked={flags.preview && !viewer}
-            disabled={viewer}
-            onChange={(v) => setFlags({ ...flags, preview: v })}
-          />
-          <div className="form-actions">
-            <Button onClick={onClose}>Cancel</Button>
-            <Button primary type="submit">
-              Assign
-            </Button>
-          </div>
-        </form>
-      )}
-    </Modal>
   );
 }
