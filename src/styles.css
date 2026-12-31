@@ -12267,3 +12267,37 @@ a.question-order {
   gap: 4px;
   text-align: left;
 }
+.sites-form .two-columns label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: var(--fs-sm);
+  font-weight: 550;
+}
+.sites-table .data-table {
+  white-space: normal;
+}
+.sites-table .data-table th:last-child,
+.sites-table .data-table td:last-child {
+  white-space: nowrap;
+  width: 1%;
+}
+.sites-table .data-table input:not([type="checkbox"]) {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--card);
+  color: var(--foreground);
+  padding: 7px 9px;
+  font-size: var(--fs-sm);
+  min-height: 32px;
+}
+.sites-contact {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sites-table .switch-row {
+  white-space: nowrap;
+}
