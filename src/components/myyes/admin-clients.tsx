@@ -125,7 +125,14 @@ function ClientDirectory() {
           rows={rows.map((c) => ({
             key: String(c.id),
             cells: [
-              <strong key="n">{c.name}</strong>,
+              <button
+                type="button"
+                className="table-text-button"
+                key="n"
+                onClick={() => set({ client: String(c.id), q: undefined })}
+              >
+                {c.name}
+              </button>,
               c.avionteCompanyId ?? "—",
               c.branchName,
               c.userCount,
@@ -519,7 +526,13 @@ function ClientDetail({ id }: { id: number }) {
   const [draft, setDraft] = useState<StaffClientDetail | null>(null);
   const [preview, setPreview] = useState(false);
   const [ask, setAsk] = useState<Ask>(null);
-  const [siteName, setSiteName] = useState("");
+  const [siteForm, setSiteForm] = useState({
+    name: "",
+    address: "",
+    contactName: "",
+    contactPhone: "",
+  });
+  const [siteError, setSiteError] = useState("");
   const manage = can(staff, "manage-clients");
   const tab = f.tab ?? "overview";
   const client = detail.data;
@@ -803,96 +816,166 @@ function ClientDetail({ id }: { id: number }) {
         >
           {manage && (
             <form
-              className="table-toolbar"
+              className="form-grid panel-form sites-form"
               onSubmit={(e) => {
                 e.preventDefault();
-                if (!siteName.trim()) return;
-                void addClientSite(client.id, { name: siteName.trim() }).then((saved) => {
-                  setSiteName("");
-                  refresh(saved);
-                  toast.success("Site added");
-                });
+                if (!siteForm.name.trim()) {
+                  setSiteError("Enter a site name.");
+                  return;
+                }
+                setSiteError("");
+                void addClientSite(client.id, {
+                  name: siteForm.name.trim(),
+                  address: siteForm.address.trim(),
+                  contactName: siteForm.contactName.trim(),
+                  contactPhone: siteForm.contactPhone.trim(),
+                })
+                  .then((saved) => {
+                    setSiteForm({ name: "", address: "", contactName: "", contactPhone: "" });
+                    refresh(saved);
+                    toast.success("Site added");
+                  })
+                  .catch((err: Error) => setSiteError(err.message));
               }}
             >
-              <label className="search-field">
-                <input
-                  aria-label="New site name"
-                  placeholder="New site name"
-                  value={siteName}
-                  onChange={(e) => setSiteName(e.target.value)}
-                />
-              </label>
-              <Button primary type="submit">
-                <Plus size={15} />
-                Add site
-              </Button>
+              {siteError && (
+                <p className="form-error" role="alert">
+                  {siteError}
+                </p>
+              )}
+              <div className="two-columns">
+                <label>
+                  Site name
+                  <input
+                    required
+                    value={siteForm.name}
+                    onChange={(e) => setSiteForm({ ...siteForm, name: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Address
+                  <input
+                    value={siteForm.address}
+                    onChange={(e) => setSiteForm({ ...siteForm, address: e.target.value })}
+                  />
+                </label>
+              </div>
+              <div className="two-columns">
+                <label>
+                  Contact name
+                  <input
+                    value={siteForm.contactName}
+                    onChange={(e) => setSiteForm({ ...siteForm, contactName: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Contact phone
+                  <input
+                    value={siteForm.contactPhone}
+                    onChange={(e) => setSiteForm({ ...siteForm, contactPhone: e.target.value })}
+                  />
+                </label>
+              </div>
+              <div className="form-actions">
+                <Button primary type="submit">
+                  <Plus size={15} />
+                  Add site
+                </Button>
+              </div>
             </form>
           )}
-          <DataTable
-            label="Sites"
-            empty="No sites set up for this client."
-            head={["Site", "Address", "Contact", "Status"]}
-            rows={client.sites.map((site) => ({
-              key: String(site.id),
-              cells: [
-                manage ? (
-                  <input
-                    aria-label={`Name of ${site.name}`}
-                    defaultValue={site.name}
-                    onBlur={(e) => {
-                      const name = e.target.value.trim();
-                      if (name && name !== site.name)
-                        void saveClientSite(client.id, site.id, { name }).then(refresh);
-                    }}
-                  />
-                ) : (
-                  site.name
-                ),
-                manage ? (
-                  <input
-                    aria-label={`Address of ${site.name}`}
-                    defaultValue={site.address}
-                    onBlur={(e) => {
-                      if (e.target.value !== site.address)
-                        void saveClientSite(client.id, site.id, { address: e.target.value }).then(
-                          refresh,
-                        );
-                    }}
-                  />
-                ) : (
-                  site.address || "—"
-                ),
-                site.contactName || "—",
-                manage ? (
-                  <Switch
-                    label={site.isActive ? "Active" : "Inactive"}
-                    checked={site.isActive}
-                    onChange={() =>
-                      setAsk({
-                        title: site.isActive ? "Deactivate site" : "Activate site",
-                        body: `${site.name} will ${site.isActive ? "no longer" : "again"} be available for this client.`,
-                        action: site.isActive ? "Deactivate" : "Activate",
-                        run: () => {
-                          void setClientSiteActive(client.id, site.id, !site.isActive).then(
-                            (saved) => {
-                              refresh(saved);
-                              toast.success(
-                                `${site.name} ${site.isActive ? "deactivated" : "activated"}`,
-                              );
-                            },
+          <div className="sites-table">
+            <DataTable
+              label="Sites"
+              empty="No sites set up for this client."
+              head={["Site", "Address", "Contact", "Status"]}
+              rows={client.sites.map((site) => ({
+                key: String(site.id),
+                cells: [
+                  manage ? (
+                    <input
+                      aria-label={`Name of ${site.name}`}
+                      defaultValue={site.name}
+                      onBlur={(e) => {
+                        const name = e.target.value.trim();
+                        if (name && name !== site.name)
+                          void saveClientSite(client.id, site.id, { name }).then(refresh);
+                      }}
+                    />
+                  ) : (
+                    site.name
+                  ),
+                  manage ? (
+                    <input
+                      aria-label={`Address of ${site.name}`}
+                      defaultValue={site.address}
+                      onBlur={(e) => {
+                        if (e.target.value !== site.address)
+                          void saveClientSite(client.id, site.id, { address: e.target.value }).then(
+                            refresh,
                           );
-                        },
-                      })
-                    }
-                  />
-                ) : (
-                  <Badge tone={site.isActive ? "green" : "neutral"}>
-                    {site.isActive ? "Active" : "Inactive"}
-                  </Badge>
-                ),
-              ],
-            }))}
-          />
+                      }}
+                    />
+                  ) : (
+                    site.address || "—"
+                  ),
+                  manage ? (
+                    <div className="sites-contact">
+                      <input
+                        aria-label={`Contact of ${site.name}`}
+                        defaultValue={site.contactName}
+                        onBlur={(e) => {
+                          if (e.target.value !== site.contactName)
+                            void saveClientSite(client.id, site.id, {
+                              contactName: e.target.value,
+                            }).then(refresh);
+                        }}
+                      />
+                      <input
+                        aria-label={`Phone of ${site.name}`}
+                        defaultValue={site.contactPhone}
+                        onBlur={(e) => {
+                          if (e.target.value !== site.contactPhone)
+                            void saveClientSite(client.id, site.id, {
+                              contactPhone: e.target.value,
+                            }).then(refresh);
+                        }}
+                      />
+                    </div>
+                  ) : (
+                    [site.contactName, site.contactPhone].filter(Boolean).join(" · ") || "—"
+                  ),
+                  manage ? (
+                    <Switch
+                      label={site.isActive ? "Active" : "Inactive"}
+                      checked={site.isActive}
+                      onChange={() =>
+                        setAsk({
+                          title: site.isActive ? "Deactivate site" : "Activate site",
+                          body: `${site.name} will ${site.isActive ? "no longer" : "again"} be available for this client.`,
+                          action: site.isActive ? "Deactivate" : "Activate",
+                          run: () => {
+                            void setClientSiteActive(client.id, site.id, !site.isActive).then(
+                              (saved) => {
+                                refresh(saved);
+                                toast.success(
+                                  `${site.name} ${site.isActive ? "deactivated" : "activated"}`,
+                                );
+                              },
+                            );
+                          },
+                        })
+                      }
+                    />
+                  ) : (
+                    <Badge tone={site.isActive ? "green" : "neutral"}>
+                      {site.isActive ? "Active" : "Inactive"}
+                    </Badge>
+                  ),
+                ],
+              }))}
+            />
+          </div>
         </Section>
       )}
       <PreviewLauncher client={preview ? client : null} onClose={() => setPreview(false)} />
