@@ -27,6 +27,7 @@ import { can, sessionUser, composite } from "@/domain/myyes";
 import { exportReport, exportWorkbook } from "@/domain/exports";
 import { useWorkspace } from "./use-data";
 import { useDemo } from "./context";
+import { ApprovalRules } from "./approvals";
 import { PlatformUsers } from "./platform-users";
 import { LinkedRequest } from "./core-pages";
 import { ActivityLog, CompanyProfile, NotificationSettings } from "./settings-tabs";
@@ -895,6 +896,7 @@ export function PortalSettings() {
   const search = useSearch();
   const navigate = useNavigate();
   const showUsers = !!demo.client && can(demo.client, "view-users");
+  const showApprovals = !!demo.client && can(demo.client, "edit-settings");
   const tab = search.tab ?? (showUsers ? "users" : "company");
   return (
     <>
@@ -911,12 +913,13 @@ export function PortalSettings() {
       <div className="tabs settings-tabs">
         {[
           ["users", "Users & access"],
+          ["approvals", "Approval rules"],
           ["company", "Company Profile"],
           ["notifications", "Notifications"],
           ["activity", "Activity Log"],
           ["security", "Security"],
         ]
-          .filter(([id]) => id !== "users" || showUsers)
+          .filter(([id]) => (id !== "users" || showUsers) && (id !== "approvals" || showApprovals))
           .map(([id, label]) => (
             <button
               key={id}
@@ -928,6 +931,7 @@ export function PortalSettings() {
           ))}
       </div>
       {tab === "users" && showUsers && <PlatformUsers portal />}
+      {tab === "approvals" && showApprovals && <ApprovalRules />}
       {tab === "company" && <CompanyProfile />}
       {tab === "notifications" && <NotificationSettings />}
       {tab === "activity" && <ActivityLog />}

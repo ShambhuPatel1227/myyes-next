@@ -1,90 +1,102 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Hourglass, X } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { NOW, type Ticket } from "@/api/mock";
-import { decideApproval, defaultRule, isWaiting, limitProblem } from "@/domain/approvals";
-import { sessionUser, can } from "@/domain/myyes";
+import { approvalRuleOptions, ordersKey, saveApprovalRule } from "@/api/orders";
+import { limitProblem } from "@/domain/approvals";
+import { can, sessionUser } from "@/domain/myyes";
 import { useDemo } from "./context";
 import { Button, Section } from "./primitives";
+import { Loaded } from "./use-orders";
 
 /** Settings: the client's own limit for orders that go straight to YES. */
 export function ApprovalRules() {
   const demo = useDemo();
-  const id = demo.db.clients.find((c) => c.name === demo.company)?.id ?? "";
-  const rule = demo.db.approvalRules[id] ?? defaultRule;
-  const [limit, setLimit] = useState(String(rule.limit));
+  const user = sessionUser(demo.client);
+  const email = user.email;
+  const cache = useQueryClient();
+  const rule = useQuery(approvalRuleOptions(email));
+  const mayEdit = can(user, "edit-settings") && !demo.preview;
+  const [limit, setLimit] = useState("5");
   const [problem, setProblem] = useState<string | null>(null);
-  useEffect(() => setLimit(String(rule.limit)), [rule.limit]);
-  const save = (patch: Partial<typeof rule>, text: string) => {
-    const next = { ...rule, ...patch };
-    demo.setDb((d) => ({ ...d, approvalRules: { ...d.approvalRules, [id]: next } }));
-    demo.log("client", "approval_rule_changed", "Approval rules", { on: next.on });
-    toast.success(text);
-  };
+  useEffect(() => {
+    if (rule.data) setLimit(String(rule.data.limit));
+  }, [rule.data]);
+  const save = useMutation({
+    mutationFn: saveApprovalRule,
+    onSuccess: (next) => {
+      cache.setQueryData(approvalRuleOptions(email).queryKey, next);
+      void cache.invalidateQueries({ queryKey: ordersKey(email) });
+      toast.success(
+        next.on
+          ? `Orders over ${next.limit} associates now need HR Director approval.`
+          : "All orders now go straight to YES.",
+      );
+    },
+    onError: (error) => toast.error(error.message),
+  });
   const saveLimit = () => {
     const wrong = limitProblem(limit);
     setProblem(wrong);
-    if (wrong || Number(limit) === rule.limit) return;
-    save(
-      { limit: Number(limit) },
-      `Orders over ${Number(limit)} associates now need HR Director approval.`,
-    );
+    if (wrong || !rule.data || Number(limit) === rule.data.limit) return;
+    save.mutate({ on: rule.data.on, limit: Number(limit) });
   };
   return (
     <Section title="Approval rules" subtitle="YES does not see an order until it is approved.">
-      <form
-        className="approval-rule"
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault();
-          saveLimit();
-        }}
-      >
-        <p className={rule.on ? "" : "is-off"}>
-          <label htmlFor="approval-limit">Orders over</label>
-          <input
-            id="approval-limit"
-            type="number"
-            inputMode="numeric"
-            min={1}
-            step={1}
-            disabled={!rule.on}
-            value={limit}
-            aria-describedby="approval-limit-unit"
-            aria-invalid={Boolean(problem)}
-            onChange={(e) => {
-              setLimit(e.target.value);
-              setProblem(null);
+      <Loaded query={rule}>
+        {(current) => (
+          <form
+            className="approval-rule"
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault();
+              saveLimit();
             }}
-          />
-          <span id="approval-limit-unit">associates need HR Director approval</span>
-          {rule.on && limit !== String(rule.limit) && <Button type="submit">Save</Button>}
-        </p>
-        <label className="switch-row">
-          {rule.on ? "On" : "Off"}
-          <input
-            type="checkbox"
-            role="switch"
-            aria-label="Require approval for big orders"
-            checked={rule.on}
-            onChange={(e) =>
-              save(
-                { on: e.target.checked },
-                e.target.checked
-                  ? "Big orders now wait for approval."
-                  : "All orders now go straight to YES.",
-              )
-            }
-          />
-        </label>
-      </form>
-      {problem && (
-        <p className="form-error approval-problem" role="alert">
-          {problem}
-        </p>
-      )}
+          >
+            <p className={current.on ? "" : "is-off"}>
+              <label htmlFor="approval-limit">Orders over</label>
+              <input
+                id="approval-limit"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                step={1}
+                disabled={!current.on || !mayEdit || save.isPending}
+                value={limit}
+                aria-describedby="approval-limit-unit"
+                aria-invalid={Boolean(problem)}
+                onChange={(e) => {
+                  setLimit(e.target.value);
+                  setProblem(null);
+                }}
+              />
+              <span id="approval-limit-unit">associates need HR Director approval</span>
+              {mayEdit && current.on && limit !== String(current.limit) && (
+                <Button type="submit" disabled={save.isPending}>
+                  Save
+                </Button>
+              )}
+            </p>
+            <label className="switch-row">
+              {current.on ? "On" : "Off"}
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label="Require approval for big orders"
+                checked={current.on}
+                disabled={!mayEdit || save.isPending}
+                onChange={(e) => save.mutate({ on: e.target.checked, limit: current.limit })}
+              />
+            </label>
+            {problem && (
+              <p className="form-error approval-problem" role="alert">
+                {problem}
+              </p>
+            )}
+          </form>
+        )}
+      </Loaded>
     </Section>
   );
 }

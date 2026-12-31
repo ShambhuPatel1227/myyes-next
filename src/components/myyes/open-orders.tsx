@@ -20,6 +20,7 @@ import {
   pipelineOptions,
   recentOrdersOptions,
   TRACKER_REFRESH_MS,
+  waitingApprovalOptions,
 } from "@/api/orders";
 import { ORDER_TABLE, orderSort, PAGE_SIZE, type PlatformOrder } from "@/domain/client-orders";
 import { jobNo } from "@/domain/job-orders";
@@ -92,6 +93,11 @@ function Orders() {
     enabled: ready,
     refetchInterval: TRACKER_REFRESH_MS,
   });
+  const waiting = useQuery({
+    ...waitingApprovalOptions(email, selected?.id),
+    enabled: ready && access.approve,
+    refetchInterval: TRACKER_REFRESH_MS,
+  });
   const download = useMutation({
     mutationFn: () => exportOrders(filter),
     onSuccess: (file) => {
@@ -150,14 +156,39 @@ function Orders() {
           ))}
         </div>
       )}
+      {access.approve && (waiting.data?.total ?? 0) > 0 && (
+        <Section
+          title="Waiting for your approval"
+          subtitle="These orders reach YES only after you approve them. Staff still create the Avionté job."
+        >
+          <ul className="associate-requests">
+            {waiting.data?.items.map((row) => (
+              <li key={row.key}>
+                <span>
+                  <Link to="/portal/orders/$id" params={{ id: row.key }} search={keep}>
+                    {row.key}
+                  </Link>
+                  <small>
+                    {row.requested} × {row.title}
+                    {row.site && ` · ${row.site.name}`}
+                  </small>
+                </span>
+                <OrderStatusBadge status={row.status} />
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
       <div className="metrics-grid four">
         <Metric
           title="Total open orders"
           value={number(total?.orders)}
           trend={
-            total?.awaitingJobOrder
-              ? `${total.awaitingJobOrder} awaiting a job order`
-              : (selected?.name ?? "Across your sites")
+            total?.waitingApproval
+              ? `${total.waitingApproval} waiting for approval`
+              : total?.awaitingJobOrder
+                ? `${total.awaitingJobOrder} awaiting a job order`
+                : (selected?.name ?? "Across your sites")
           }
           icon={<BriefcaseBusiness size={17} />}
         />

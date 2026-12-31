@@ -11,6 +11,7 @@ const text = z.string();
 const when = z.string().nullable();
 
 export const ORDER_STATUS = {
+  waiting_approval: ["Waiting for approval", "amber"],
   awaiting_job_order: ["Awaiting job order", "amber"],
   open: ["Open", "green"],
   filled: ["Filled", "green"],
@@ -57,6 +58,7 @@ export const orderPage = z.object({
 export const orderSummary = z.object({
   orders: count,
   awaitingJobOrder: count,
+  waitingApproval: count.default(0),
   requested: count,
   filled: count,
   open: count,
@@ -92,6 +94,21 @@ const request = z.object({
 });
 export type SubmittedRequest = z.infer<typeof request>;
 
+export const orderApproval = z
+  .object({
+    state: z.enum(["waiting", "approved", "declined"]),
+    limit: z.number().int().positive().nullable(),
+    by: text.nullable(),
+    at: when,
+    comment: text.nullable(),
+  })
+  .nullable();
+export const approvalRule = z.object({
+  on: z.boolean(),
+  limit: z.number().int().positive(),
+});
+export type ApprovalRule = z.infer<typeof approvalRule>;
+
 export const orderDetail = order.extend({
   stages: z.array(
     z.object({
@@ -107,6 +124,9 @@ export const orderDetail = order.extend({
   /** Null until the job order exists. */
   changes: orderChanges.nullable().default(null),
   lastUpdated: when,
+  version: z.number().int().positive().nullable().default(null),
+  approval: orderApproval.default(null),
+  canDecide: z.boolean().default(false),
 });
 export type OrderDetail = z.infer<typeof orderDetail>;
 
@@ -193,6 +213,8 @@ export function orderQuery({ siteId, sort, page }: OrderQuery) {
 
 const EVENTS: Record<string, string> = {
   submitted: "Order submitted",
+  held_for_approval: "Waiting for HR Director approval",
+  approved: "Approved and sent to YES",
   claimed: "YES started reviewing the order",
   information_requested: "YES asked for information",
   client_replied: "Your team replied",
@@ -231,5 +253,6 @@ export function orderAccess(user: User | null, previewing: boolean) {
     questions: may("questions"),
     /** For client users only `questions.create` gives this key. */
     ask: may("reply"),
+    approve: may("approve-client-order"),
   };
 }

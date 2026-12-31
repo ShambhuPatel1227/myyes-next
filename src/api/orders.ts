@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { z } from "zod";
 import {
+  approvalRule,
   orderDetail,
   orderNextShift,
   orderPage,
@@ -45,6 +46,15 @@ export const orderListOptions = (email: string, query: OrderQuery) =>
   options(email, ["list", query], orderPage, `/orders${orderQuery({ page: 1, ...query })}`);
 export const orderSummaryOptions = (email: string, siteId?: number) =>
   options(email, ["summary", siteId], orderSummary, `/orders/summary${orderQuery({ siteId })}`);
+export const approvalRuleOptions = (email: string) =>
+  options(email, ["approval-rule"], approvalRule, "/orders/approval-rule");
+export const waitingApprovalOptions = (email: string, siteId?: number) =>
+  options(
+    email,
+    ["waiting", siteId],
+    orderPage,
+    `/orders?status=waiting_approval&sort=opened&direction=desc&pageSize=25${siteId ? `&siteId=${siteId}` : ""}`,
+  );
 /** The newest orders of every status, including declined ones the main list leaves out. */
 export const recentOrdersOptions = (email: string, siteId?: number) =>
   options(
@@ -84,3 +94,9 @@ export const setKeepFilled = (key: string, isOn: boolean, shift?: string) =>
   );
 export const exportOrders = (query: Pick<OrderQuery, "siteId" | "sort">) =>
   apiFile("clientadmin", `/orders/export${orderQuery(query)}`);
+export const saveApprovalRule = (body: { on: boolean; limit: number }) =>
+  read(approvalRule, api("clientadmin", "/orders/approval-rule", { method: "PUT", body }));
+export const decideOrderApproval = (
+  key: string,
+  body: { version: number; decision: "approved" | "declined"; comment?: string },
+) => read(orderDetail, api("clientadmin", path(key, "/approval"), { method: "POST", body }));

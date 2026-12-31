@@ -11,7 +11,8 @@ import {
   Send,
   TriangleAlert,
 } from "lucide-react";
-import { orderOptions, ordersKey, submitOrder } from "@/api/orders";
+import { approvalRuleOptions, orderOptions, ordersKey, submitOrder } from "@/api/orders";
+import { needsApproval } from "@/domain/approvals";
 import { orderTypes } from "@/api/orders-mock";
 import { ApiError } from "@/api/platform";
 import { orderReplacement, requestOptions, requestsKey } from "@/api/requests";
@@ -111,6 +112,7 @@ export function OrderForm({
   const navigate = useNavigate();
   const cache = useQueryClient();
   const { email, previewing, access } = useOrderUser();
+  const rule = useQuery({ ...approvalRuleOptions(email), enabled: !previewing });
   const { query: siteQuery, sites, selected } = useOrderSites();
   const [start, setStart] = useState(initial);
   const [f, setF] = useState(initial);
@@ -123,6 +125,7 @@ export function OrderForm({
   const busy = useRef(false);
   const site =
     sites.find((s) => s.id === picked) ?? selected ?? (sites.length === 1 ? sites[0]! : null);
+  const waitsForApproval = needsApproval(rule.data, Number(f.positions), access.approve);
   const send = useMutation({
     mutationFn: (body: ReturnType<typeof orderBody>) =>
       replacing ? orderReplacement(replacing.key, body) : submitOrder(body, key.current),
@@ -181,13 +184,19 @@ export function OrderForm({
         <span className="intake-success-icon">
           <CircleCheck size={28} />
         </span>
-        <h2>Order {saved.key} sent to YES</h2>
+        <h2>
+          {saved.status === "waiting_approval"
+            ? `Order ${saved.key} is waiting for approval`
+            : `Order ${saved.key} sent to YES`}
+        </h2>
         <p>
           {saved.requested} × {saved.title}
           {saved.site && ` for ${saved.site.name}`}.{" "}
-          {saved.jobNumber
-            ? `Job order JO-${saved.jobNumber} was created in Avionté.`
-            : "YES will review the order and create the job in Avionté."}
+          {saved.status === "waiting_approval"
+            ? "An HR Director must approve it before YES sees it. The Avionté job is still created later by YES staff."
+            : saved.jobNumber
+              ? `Job order JO-${saved.jobNumber} was created in Avionté.`
+              : "YES will review the order and create the job in Avionté."}
         </p>
         {saveTemplate && (
           <p className="muted">It was also saved as an order template for this session.</p>
@@ -333,6 +342,13 @@ export function OrderForm({
         <h2 id="order-form-title" className="sr-only">
           Order details
         </h2>
+        {waitsForApproval && (
+          <p className="intake-note" role="status">
+            <TriangleAlert size={16} />
+            Orders over {rule.data?.limit} associates need HR Director approval. This order waits
+            for that approval, then YES reviews it and creates the Avionté job.
+          </p>
+        )}
         {source && (
           <p className="intake-note">
             <ClipboardList size={16} />
@@ -524,7 +540,9 @@ export function OrderForm({
           <ol className="intake-next">
             <li>
               <span className="intake-step">01</span>
-              Your YES branch gets the order right away.
+              {waitsForApproval
+                ? "An HR Director approves the order, then YES sees it."
+                : "Your YES branch gets the order right away."}
             </li>
             <li>
               <span className="intake-step">02</span>YES reviews the order and creates the job in

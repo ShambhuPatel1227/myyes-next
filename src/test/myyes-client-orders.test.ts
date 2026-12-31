@@ -51,6 +51,7 @@ describe("order permissions", () => {
       export: false,
       questions: false,
       ask: false,
+      approve: false,
     };
     expect(orderAccess(null, false)).toEqual(none);
     expect(orderAccess(withGrants("invoices"), false)).toEqual(none);
@@ -65,7 +66,15 @@ describe("order permissions", () => {
     expect(orderAccess(withGrants("reply"), false).ask).toBe(true);
   });
   it("gives a staff preview nothing", () => {
-    const all = withGrants("orders", "new-order", "release", "orders-export", "questions", "reply");
+    const all = withGrants(
+      "orders",
+      "new-order",
+      "release",
+      "orders-export",
+      "questions",
+      "reply",
+      "approve-client-order",
+    );
     expect(Object.values(orderAccess(all, false)).every(Boolean)).toBe(true);
     expect(Object.values(orderAccess(all, true)).some(Boolean)).toBe(false);
   });

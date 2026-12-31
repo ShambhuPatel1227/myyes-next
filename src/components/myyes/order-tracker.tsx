@@ -19,6 +19,7 @@ import { toast } from "sonner";
 import { NOW } from "@/api/mock";
 import {
   askAboutOrder,
+  decideOrderApproval,
   nextShiftOptions,
   orderOptions,
   ordersKey,
@@ -173,7 +174,7 @@ function Tracker({ id, o }: { id: string; o: OrderDetail }) {
                 )}
               </>
             )}
-            {access.ask && (
+            {access.ask && o.status !== "waiting_approval" && (
               <Button onClick={() => setAsk(true)}>
                 <MessageCircleQuestion size={15} />
                 Ask about this order
@@ -200,6 +201,7 @@ function Tracker({ id, o }: { id: string; o: OrderDetail }) {
           {o.origin === "backfill" && ", ordered automatically to keep it filled"}.
         </p>
       )}
+      {o.approval && <ApprovalPanel id={id} o={o} />}
       {o.needsReply && <Reply id={id} o={o} canReply={access.reply} />}
       <section className="tracker-tiles" aria-label="Positions">
         <Tile label="Requested" value={o.requested} />
@@ -307,6 +309,88 @@ function Tracker({ id, o }: { id: string; o: OrderDetail }) {
         />
       </Drawer>
     </article>
+  );
+}
+
+function ApprovalPanel({ id, o }: { id: string; o: OrderDetail }) {
+  const cache = useQueryClient();
+  const { email } = useOrderUser();
+  const [comment, setComment] = useState("");
+  const decide = useMutation({
+    mutationFn: (decision: "approved" | "declined") =>
+      decideOrderApproval(id, {
+        version: o.version ?? 1,
+        decision,
+        ...(comment.trim() ? { comment: comment.trim() } : {}),
+      }),
+    onSuccess: (next) => {
+      cache.setQueryData(orderOptions(email, id).queryKey, next);
+      void cache.invalidateQueries({ queryKey: ordersKey(email) });
+      toast.success(
+        next.approval?.state === "approved"
+          ? `${id} approved and sent to YES`
+          : `${id} declined. YES did not get it.`,
+      );
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const approval = o.approval;
+  if (!approval) return null;
+  if (approval.state !== "waiting") {
+    const ok = approval.state === "approved";
+    return (
+      <section className="panel tracker-card" aria-label="Approval">
+        <h2>{ok ? "Approved by HR Director" : "Declined by HR Director"}</h2>
+        <p className="muted">
+          {[approval.by, approval.at && stamp(approval.at)].filter(Boolean).join(" · ")}
+        </p>
+        {approval.comment ? <p>“{approval.comment}”</p> : <p className="muted">No comment.</p>}
+        {!ok && <p>This order was not sent to YES.</p>}
+      </section>
+    );
+  }
+  return (
+    <section className="panel tracker-card" aria-label="Waiting for approval">
+      <h2>Waiting for HR Director approval</h2>
+      <p>
+        Orders over {approval.limit} associates need HR Director approval before they go to YES.
+        After approval, YES still creates the Avionté job.
+      </p>
+      {o.canDecide ? (
+        <>
+          <label htmlFor={`approval-comment-${id}`}>Comment</label>
+          <textarea
+            id={`approval-comment-${id}`}
+            rows={2}
+            maxLength={500}
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            placeholder="The person who submitted this order sees this comment."
+          />
+          <div className="tracker-actions">
+            <Button
+              primary
+              disabled={decide.isPending || o.version === null}
+              onClick={() => decide.mutate("approved")}
+            >
+              <Check size={15} />
+              Approve and send to YES
+            </Button>
+            <Button
+              disabled={decide.isPending || o.version === null}
+              onClick={() => decide.mutate("declined")}
+            >
+              <Ban size={15} />
+              Decline order
+            </Button>
+          </div>
+        </>
+      ) : (
+        <p className="muted">
+          An HR Director has been asked to approve this. YES sees it after that.
+        </p>
+      )}
+    </section>
   );
 }
 
