@@ -42,6 +42,15 @@ export const associatesOptions = (email: string, past: boolean, search = "") =>
     `/requests/associates?${new URLSearchParams({ past: String(past), ...(search ? { search } : {}) })}`,
   );
 
+/** People already chosen elsewhere, by number. Those the person may not see are left out. */
+export const chosenOptions = (email: string, ids: number[]) =>
+  options(
+    email,
+    ["associates", "chosen", ids],
+    associateList,
+    `/requests/associates?past=true&ids=${ids.join(",")}`,
+  );
+
 export interface PastWorkerQuery {
   search?: string | undefined;
   siteId?: number | undefined;

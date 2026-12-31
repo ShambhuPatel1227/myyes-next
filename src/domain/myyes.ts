@@ -64,6 +64,7 @@ export const searchSchema = z.object({
   status: z.string().optional(),
   page: z.number().optional(),
   associate: z.string().optional(),
+  people: z.string().optional(),
   requisition: z.string().optional(),
   invoice: z.string().optional(),
   tab: z.string().optional(),

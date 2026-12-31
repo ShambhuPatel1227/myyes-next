@@ -3,8 +3,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearch } from "@/lib/navigation";
 import {
-  Star,
-  Heart,
   Users,
   Download,
   Plus,
@@ -18,21 +16,18 @@ import {
   Send,
   Settings,
   Lock,
-  Search,
   Building2,
   TrendingUp,
   Activity,
 } from "lucide-react";
-import { can, sessionUser, composite } from "@/domain/myyes";
+import { can, sessionUser } from "@/domain/myyes";
 import { exportReport, exportWorkbook } from "@/domain/exports";
-import { useWorkspace } from "./use-data";
 import { useDemo } from "./context";
 import { ApprovalRules } from "./approvals";
 import { PlatformUsers } from "./platform-users";
-import { LinkedRequest } from "./core-pages";
 import { ActivityLog, CompanyProfile, NotificationSettings } from "./settings-tabs";
 import { Subscriptions } from "./extras";
-import { PageHeading, Button, Badge, Section, Metric, Modal, Empty } from "./primitives";
+import { PageHeading, Button, Badge, Section, Metric, Modal } from "./primitives";
 import { SimpleBar, WorkforceChart } from "./charts";
 import { toast } from "sonner";
 export function MarketAnalysis() {
@@ -155,207 +150,6 @@ export function MarketAnalysis() {
       <div className="info-banner">
         Payroll comparison: Unavailable until a location-aware comparison method is approved.
       </div>
-    </>
-  );
-}
-export function TalentRatings() {
-  const data = useWorkspace();
-  const demo = useDemo();
-  const search = useSearch();
-  const navigate = useNavigate();
-  const [selected, setSelected] = useState("");
-  const [scores, setScores] = useState([0, 0, 0, 0, 0]);
-  const [saved, setSaved] = useState<Record<string, number>>({});
-  const [feedback, setFeedback] = useState("");
-  const tab = search.tab ?? "team";
-  const associates = data.associates.filter(
-    (a) =>
-      a.status === "Active" &&
-      (tab !== "favorites" || demo.favorites.includes(a.id)) &&
-      (!search.q || a.name.toLowerCase().includes(search.q.toLowerCase())),
-  );
-  const person = data.associates.find((a) => a.id === selected);
-  return (
-    <>
-      <PageHeading
-        title="Talent Ratings"
-        subtitle="Recognize great associates and help your team grow."
-      />
-      <div className="metrics-grid three">
-        <Metric
-          title="Associates rated"
-          value={Object.keys(saved).length}
-          trend="Your ratings in this session"
-          icon={<Star size={16} />}
-        />
-        <Metric
-          title="Average composite score"
-          value={
-            Object.keys(saved).length
-              ? (
-                  Object.values(saved).reduce((a, b) => a + b, 0) / Object.keys(saved).length
-                ).toFixed(1)
-              : "N/A"
-          }
-          trend="Overall performance has 2x weight"
-          icon={<Activity size={16} />}
-        />
-        <Metric
-          title="My favorites"
-          value={demo.favorites.length}
-          trend="Your personal talent list"
-          icon={<Heart size={16} />}
-        />
-      </div>
-      <Section title="Your talent pool">
-        <div className="tabs padded-tabs">
-          {[
-            ["team", "Rate My Team"],
-            ["favorites", "My Favorites"],
-            ["past", "Past Talent Pool"],
-          ].map(([id, label]) => (
-            <button
-              key={id}
-              className={tab === id ? "active" : ""}
-              onClick={() => navigate({ to: ".", search: (prev) => ({ ...prev, tab: id }) })}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <div className="table-toolbar">
-          <label className="search-field">
-            <Search size={16} />
-            <input
-              placeholder="Search your team"
-              value={search.q ?? ""}
-              onChange={(e) =>
-                navigate({ to: ".", search: (prev) => ({ ...prev, q: e.target.value }) })
-              }
-            />
-          </label>
-          <span className="muted">{Object.keys(saved).length} of 164 rated</span>
-        </div>
-        <div className="table-scroll">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Associate</th>
-                <th>Position</th>
-                <th>Shift</th>
-                <th>Start date</th>
-                <th>Your rating</th>
-                <th>Favorite</th>
-              </tr>
-            </thead>
-            <tbody>
-              {associates.slice(0, 25).map((a) => (
-                <tr key={a.id}>
-                  <td>
-                    <button
-                      className="table-text-button"
-                      onClick={() => {
-                        setSelected(a.id);
-                        setScores([0, 0, 0, 0, 0]);
-                      }}
-                    >
-                      {a.name}
-                      <small>{a.id}</small>
-                    </button>
-                  </td>
-                  <td>{a.position}</td>
-                  <td>
-                    <Badge>{a.shift}</Badge>
-                  </td>
-                  <td>{a.start}</td>
-                  <td>
-                    <button
-                      disabled={demo.preview || !demo.client || !can(demo.client, "rate")}
-                      className="rating-action"
-                      onClick={() => setSelected(a.id)}
-                    >
-                      <Star size={15} />
-                      {saved[a.id]?.toFixed(1) ?? "Rate associate"}
-                    </button>
-                  </td>
-                  <td>
-                    <button
-                      className={`icon-button ${demo.favorites.includes(a.id) ? "favorite-active" : ""}`}
-                      aria-label={`Favorite ${a.name}`}
-                      disabled={demo.preview || !demo.client || !can(demo.client, "favorite")}
-                      onClick={() =>
-                        demo.setFavorites(
-                          demo.favorites.includes(a.id)
-                            ? demo.favorites.filter((f) => f !== a.id)
-                            : [...demo.favorites, a.id],
-                        )
-                      }
-                    >
-                      <Heart
-                        size={18}
-                        fill={demo.favorites.includes(a.id) ? "currentColor" : "none"}
-                      />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {associates.length === 0 && (
-          <Empty text="No favorites yet. Add an associate with the heart icon." />
-        )}
-      </Section>
-      <Modal
-        title={`Rate ${person?.name ?? "associate"}`}
-        open={Boolean(person)}
-        onClose={() => setSelected("")}
-      >
-        <div className="rating-form">
-          {["Overall Performance", "Reliability", "Skill Level", "Attitude", "Safety"].map(
-            (category, i) => (
-              <div className="rating-category" key={category}>
-                <strong>
-                  {category} {i === 0 && <Badge>2x weight</Badge>}
-                </strong>
-                <div>
-                  {[1, 2, 3, 4, 5].map((s) => (
-                    <button
-                      aria-label={`${category} ${s} stars`}
-                      key={s}
-                      className={(scores[i] ?? 0) >= s ? "star-filled" : ""}
-                      onClick={() => setScores(scores.map((v, j) => (i === j ? s : v)))}
-                    >
-                      <Star size={24} fill={(scores[i] ?? 0) >= s ? "currentColor" : "none"} />
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ),
-          )}
-          <label>
-            Written feedback
-            <textarea
-              value={feedback}
-              onChange={(e) => setFeedback(e.target.value)}
-              placeholder="Share what this associate does well or can improve."
-            />
-          </label>
-          <Button
-            primary
-            disabled={scores.some((s) => s === 0) || demo.preview}
-            onClick={() => {
-              const value = composite(scores);
-              if (value !== null) setSaved({ ...saved, [selected]: value });
-              toast.success("Rating saved successfully (demo session)");
-              setSelected("");
-            }}
-          >
-            Save Rating
-          </Button>
-        </div>
-      </Modal>
-      <LinkedRequest kind="Named workers" title="Request named workers" />
     </>
   );
 }

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Star } from "lucide-react";
 import { toast } from "sonner";
-import { headcountKey, setFavorite } from "@/api/headcount";
+import { setFavorite } from "@/api/headcount";
 import { reviewsOptions, saveReview, termsKey } from "@/api/terms";
 import {
   ENDING_TYPES,
@@ -16,6 +16,7 @@ import {
 } from "@/domain/client-terms";
 import { dateLabel } from "@/domain/myyes";
 import { Button, Modal } from "./primitives";
+import { useRefreshRatings } from "./rating-panel";
 import { Loaded, stamp } from "./use-orders";
 
 /** One ending with everything the row leaves out, and the client's reviews of the associate. */
@@ -138,6 +139,7 @@ function ReviewForm({
   onClose: () => void;
 }) {
   const cache = useQueryClient();
+  const refresh = useRefreshRatings(email);
   const [rating, setRating] = useState(mine?.rating ?? 0);
   const [rehire, setRehire] = useState<Rehire | null>(mine?.wouldRehire ?? null);
   const [comment, setComment] = useState(mine?.comment ?? "");
@@ -146,8 +148,7 @@ function ReviewForm({
     setFavorite(ending.id, true).then(
       () => {
         toast.success(`${ending.name} is in your favorites`);
-        void cache.invalidateQueries({ queryKey: headcountKey(email) });
-        void cache.invalidateQueries({ queryKey: [...termsKey(email), "list"] });
+        refresh();
       },
       (error: Error) => toast.error(error.message),
     );

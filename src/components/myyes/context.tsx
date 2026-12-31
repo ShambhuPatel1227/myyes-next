@@ -88,8 +88,6 @@ interface DemoState {
   setDark: (v: boolean) => void;
   tickets: Ticket[];
   setTickets: Dispatch<SetStateAction<Ticket[]>>;
-  favorites: string[];
-  setFavorites: (t: string[]) => void;
   company: string;
   setCompany: (v: string) => void;
   preview: boolean;
@@ -125,7 +123,6 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const [staffBase, setStaff] = useState<User | null>(null);
   const [dark, setDark] = useState(false);
   const [tickets, setTickets] = useState(seedTickets);
-  const [favorites, setFavorites] = useState<string[]>([]);
   const [company, setCompany] = useState("");
   const [preview, setPreview] = useState(false);
   const [operational, setOperational] = useState(false);
@@ -138,7 +135,6 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     setStaff(null);
     setClient(null);
     setCompany("");
-    setFavorites([]);
     setUi(seedUi);
     setPreview(false);
     setOperational(false);
@@ -170,8 +166,6 @@ export function DemoProvider({ children }: { children: ReactNode }) {
         setDark,
         tickets,
         setTickets,
-        favorites,
-        setFavorites,
         company,
         setCompany,
         preview,
@@ -216,7 +210,6 @@ export function DemoProvider({ children }: { children: ReactNode }) {
         reset: () => {
           if (preview || operational) setClient(null);
           setTickets(seedTickets);
-          setFavorites([]);
           setDb(seedAdmin);
           setPreview(false);
           setOperational(false);
