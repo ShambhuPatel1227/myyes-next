@@ -193,7 +193,16 @@
         },
         {
           "code": "terms.edit",
-          "uiKeys": [],
+          "uiKeys": [
+            "review-ending"
+          ],
+          "adminUiKeys": []
+        },
+        {
+          "code": "terms.export",
+          "uiKeys": [
+            "terms-export"
+          ],
           "adminUiKeys": []
         }
       ]

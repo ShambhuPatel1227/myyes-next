@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { Terminations } from "@/components/myyes/core-pages";
+import { Terminations } from "@/components/myyes/terms-page";
 import { pageMeta } from "@/lib/metadata";
 
 export const metadata: Metadata = pageMeta({
-  title: "myYES | Terms",
+  title: "myYES | Terminations",
   description: "Your Employment Solutions staffing workspace.",
 });
 

@@ -26,7 +26,7 @@ import { requestCapability } from "@/domain/requests";
 import { exportWorkbook } from "@/domain/exports";
 import { useDemo } from "./context";
 import { PageHeading, Button, Badge, Section, Modal, PeriodControl, Metric } from "./primitives";
-import { SimpleBar, EndingsChart } from "./charts";
+import { SimpleBar } from "./charts";
 import { toast } from "sonner";
 export function Invoices() {
   const data = useWorkspace();
@@ -374,109 +374,6 @@ export function RequestModal({
         </div>
       </form>
     </Modal>
-  );
-}
-export function Terminations() {
-  return (
-    <>
-      <PageHeading
-        title="Terminations"
-        subtitle="Understand associate endings and workforce movement."
-      >
-        <SavedViews page="terms" />
-        <PeriodControl />
-      </PageHeading>
-      <div className="metrics-grid four">
-        <Metric
-          title="Associate endings"
-          value={8}
-          trend="One row per associate"
-          icon={<Users size={16} />}
-        />
-        <Metric title="Converted" value={2} trend="Client payroll" icon={<Check size={16} />} />
-        <Metric
-          title="Average tenure"
-          value="96 days"
-          trend="At assignment end"
-          icon={<CalendarDays size={16} />}
-        />
-        <Metric
-          title="Turnover"
-          value="3.7%"
-          trend="Excludes conversions"
-          icon={<ArrowUpDown size={16} />}
-        />
-      </div>
-      <div className="two-columns">
-        <Section title="Associate endings by month" subtitle="Current month is partial">
-          <EndingsChart />
-        </Section>
-        <Section title="Endings by category">
-          <SimpleBar
-            data={[
-              { name: "Converted", value: 2 },
-              { name: "Complete", value: 1 },
-              { name: "Involuntary", value: 2 },
-              { name: "Voluntary", value: 3 },
-              { name: "Other", value: 0 },
-            ]}
-          />
-        </Section>
-      </div>
-      <Section title="Termination details">
-        <p className="panel-note">
-          Each associate is counted once. The latest assignment ending takes precedence.
-        </p>
-        <div className="table-scroll">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Associate</th>
-                <th>Position</th>
-                <th>End date</th>
-                <th>Tenure</th>
-                <th>Category</th>
-                <th>Reason</th>
-              </tr>
-            </thead>
-            <tbody>
-              {[
-                "Emma Torres",
-                "Liam Anderson",
-                "Charlotte Baker",
-                "Oliver Lewis",
-                "Ava Green",
-                "William Clark",
-                "Sophia King",
-                "Jackson Scott",
-              ].map((n, i) => (
-                <tr key={n}>
-                  <td>
-                    <strong>{n}</strong>
-                    <small>B-{104410 + i}</small>
-                  </td>
-                  <td>{i % 2 ? "Packer" : "Machine Operator"}</td>
-                  <td>Dec {9 - i}, 2026</td>
-                  <td>{34 + i * 17} days</td>
-                  <td>
-                    <Badge tone={i < 2 ? "green" : "neutral"}>
-                      {i < 2 ? "Converted" : i < 5 ? "Voluntary" : "Involuntary"}
-                    </Badge>
-                  </td>
-                  <td>
-                    {i < 2
-                      ? "Converted - Client Payroll"
-                      : i < 5
-                        ? "Personal reasons"
-                        : "Attendance"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Section>
-    </>
   );
 }
 export function FillActivity() {

@@ -251,7 +251,7 @@ function Roster() {
   );
 }
 
-function Pages({ page, last }: { page: number; last: number }) {
+export function Pages({ page, last }: { page: number; last: number }) {
   const navigate = useNavigate();
   const go = (to: number) => navigate({ to: ".", search: (prev) => ({ ...prev, page: to }) });
   return (
