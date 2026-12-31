@@ -117,6 +117,7 @@ export function OrderForm({
   const { query: siteQuery, sites, selected } = useOrderSites();
   const [start, setStart] = useState(initial);
   const [f, setF] = useState(initial);
+  const today = businessToday();
   const [picked, setPicked] = useState<number | null>(replacing?.siteId ?? null);
   const [errors, setErrors] = useState<OrderFormErrors>({});
   const [problem, setProblem] = useState("");
@@ -454,8 +455,8 @@ export function OrderForm({
             {input("schedule", "Schedule", "e.g. M-F, every other Saturday")}
             {input("line", "Line", "e.g. Line 3")}
             <div className="intake-field intake-pair">
-              {date("start", "Start date", businessToday(), { required: true })}
-              {date("end", "End date", f.start || undefined, {
+              {date("start", "Start date", today, { required: true })}
+              {date("end", "End date", f.start > today ? f.start : today, {
                 hint: "Leave blank if open-ended.",
               })}
             </div>

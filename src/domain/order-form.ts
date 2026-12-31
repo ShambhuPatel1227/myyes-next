@@ -84,7 +84,8 @@ export function orderFormErrors(
   if (!SHIFTS.some((s) => s === f.shift)) out.shift = "Choose a shift";
   if (!f.start) out.start = "Choose a start date";
   else if (f.start < today) out.start = "The start date can't be in the past";
-  if (f.end && f.start && f.end < f.start) out.end = "The end date can't be before the start date";
+  if (f.end && f.end < today) out.end = "The end date can't be in the past";
+  else if (f.end && f.end < f.start) out.end = "The end date can't be before the start date";
   return out;
 }
 

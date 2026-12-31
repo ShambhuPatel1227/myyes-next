@@ -94,6 +94,8 @@ describe("order form", () => {
     expect(orderFormErrors({ ...form, positions: "1.5" }, 1, today).positions).toBeTruthy();
     expect(orderFormErrors({ ...form, start: "2026-12-22" }, 1, today).start).toBeTruthy();
     expect(orderFormErrors({ ...form, end: "2026-12-27" }, 1, today).end).toBeTruthy();
+    expect(orderFormErrors({ ...form, start: "", end: "2026-12-22" }, 1, today).end).toBeTruthy();
+    expect(orderFormErrors({ ...form, start: today, end: today }, 1, today)).toEqual({});
   });
   it("leaves out what was not answered and keeps an answer of no", () => {
     expect(orderBody({ ...form, drugTest: "no", resume: "yes" }, 7)).toEqual({
