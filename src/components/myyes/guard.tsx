@@ -23,6 +23,7 @@ const adminKeys: Record<string, string> = {
   system: "system",
   safety: "safety",
   orders: "workspace",
+  requests: "client-requests",
   "job-settings": "clients",
   announcements: "announcements",
 };
@@ -57,11 +58,13 @@ export function AreaLayout({ admin = false, children }: { admin?: boolean; child
   const action =
     path === "/portal/orders/new"
       ? "new-order"
-      : path.endsWith("/release")
-        ? "release"
-        : path === "/portal/requests/new"
-          ? "new-request"
-          : null;
+      : path === "/portal/headcount/release"
+        ? "associate-request"
+        : path.endsWith("/release")
+          ? "release"
+          : path === "/portal/requests/new"
+            ? "new-request"
+            : null;
   const allowed =
     publicPage ||
     Boolean(
@@ -83,7 +86,12 @@ export function AreaLayout({ admin = false, children }: { admin?: boolean; child
       search,
       demo.company,
       view.all.map((l) => l.name),
-      { tickets: demo.tickets, reqs: demo.db.reqs, associates: demo.db.associates },
+      // Request numbers in the address are the platform's, not those of the sample tickets.
+      {
+        tickets: path.startsWith("/portal/requests") ? [] : demo.tickets,
+        reqs: demo.db.reqs,
+        associates: demo.db.associates,
+      },
     ).some((s) => !own.includes(s));
   // Client users stay on the link they opened and are told why it is closed to them.
   const denied =

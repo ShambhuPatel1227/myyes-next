@@ -96,6 +96,20 @@
       ]
     },
     {
+      "code": "headcount_pay",
+      "audience": "client",
+      "live": true,
+      "permissions": [
+        {
+          "code": "headcount_pay.view",
+          "uiKeys": [
+            "headcount-pay"
+          ],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
       "code": "associate_requests",
       "audience": "client",
       "live": true,
@@ -444,6 +458,32 @@
           "code": "order_replies.create",
           "uiKeys": [
             "reply"
+          ],
+          "adminUiKeys": []
+        }
+      ]
+    },
+    {
+      "code": "request_workspace",
+      "audience": "staff",
+      "live": true,
+      "permissions": [
+        {
+          "code": "request_workspace.view",
+          "uiKeys": [
+            "client-requests"
+          ],
+          "adminUiKeys": []
+        },
+        {
+          "code": "request_workspace.create",
+          "uiKeys": [],
+          "adminUiKeys": []
+        },
+        {
+          "code": "request_workspace.edit",
+          "uiKeys": [
+            "client-requests-act"
           ],
           "adminUiKeys": []
         }

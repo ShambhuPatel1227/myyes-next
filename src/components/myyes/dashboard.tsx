@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, lazy, Suspense } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { ClientOnly, Link, useNavigate, useSearch } from "@/lib/navigation";
 import {
   Users,
@@ -24,6 +25,7 @@ import {
   X,
 } from "lucide-react";
 import { NOW } from "@/api/mock";
+import { requestListOptions } from "@/api/requests";
 import { can, sessionUser, periodRange, trend } from "@/domain/myyes";
 import {
   DEFAULT_LAYOUT,
@@ -37,13 +39,12 @@ import {
   removeWidget,
   type LayoutItem,
 } from "@/domain/dashboard-layout";
-import { isWaiting } from "@/domain/approvals";
 import { NEAR_HOURS, nearLine, watchlist, within } from "@/domain/conversions";
 import { jobNo } from "@/domain/job-orders";
 import { PAGE_ACCESS_KEYS } from "@/domain/settings";
 import { clientOrders } from "@/domain/portal-orders";
 import { activeOrders, clientOrderList, shortfall, startingShort } from "@/domain/tracker";
-import { visibleKinds, visibleRequests } from "@/domain/requests";
+import { TYPE_LABEL } from "@/domain/request-contract";
 import { ActiveOrders } from "./order-tracker";
 import { useWidgetViews } from "./dashboard-widgets";
 import { exportPDF } from "@/domain/exports";
@@ -53,6 +54,7 @@ import { useLocationView, useSiteScope } from "./use-location";
 import { useProgram } from "./charts";
 import { ForecastSection } from "./extras";
 import { Badge, Button, Banner, Empty, PeriodControl, PeriodLine, Modal } from "./primitives";
+import { useRequestUser } from "./use-requests";
 import { toast } from "sonner";
 const CustomGrid = lazy(() => import("./custom-grid"));
 export function Dashboard() {
@@ -144,23 +146,12 @@ export function Dashboard() {
     preview: demo.preview,
     allowed: can(user, "dashboard-export", { preview: demo.preview }),
   });
-  const kinds = visibleKinds(user, demo.preview || demo.operational);
-  const approver = can(user, "approve-client-order", { preview: demo.preview });
-  const mine = {
-    company: demo.company,
-    me: user.name,
-    kinds,
-    scope: "mine" as const,
-    approver,
-    sites: useSiteScope(),
-  };
-  const toApprove =
-    approver && sees("requests") ? visibleRequests(demo.tickets, mine).filter(isWaiting) : [];
-  const needsReply = visibleRequests(demo.tickets, { ...mine, view: "reply" });
-  const requestList = (needsReply.length ? needsReply : visibleRequests(demo.tickets, mine)).slice(
-    0,
-    4,
-  );
+  const { email, access } = useRequestUser();
+  const live = { enabled: access.view, refetchInterval: 60_000 };
+  const toAnswer = useQuery({ ...requestListOptions(email, { view: "needs_reply" }), ...live });
+  const latest = useQuery({ ...requestListOptions(email, {}), ...live });
+  const waiting = toAnswer.data?.total ?? 0;
+  const requestList = ((waiting ? toAnswer : latest).data?.items ?? []).slice(0, 4);
   const seesOrders = sees("orders");
   const followed = seesOrders
     ? clientOrderList(demo.tickets, reqs, demo.company, locationView.names)
@@ -255,7 +246,7 @@ export function Dashboard() {
           {exportBlocked && <b className="export-note"> {exportBlocked}</b>}
         </span>
       </div>
-      {!demo.preview && sees("requests") && requestList.length > 0 && (
+      {access.view && requestList.length > 0 && (
         <div className="reply-strip">
           <div className="reply-intro">
             <span className="reply-icon">
@@ -263,29 +254,29 @@ export function Dashboard() {
             </span>
             <div>
               <strong>
-                {needsReply.length ? (
+                {waiting ? (
                   <>
-                    Needs your reply <b>{needsReply.length}</b>
+                    Needs your reply <b>{waiting}</b>
                   </>
                 ) : (
                   "Recent requests"
                 )}
               </strong>
-              <p>{needsReply.length ? "Keep your requests moving." : "Your latest requests."}</p>
+              <p>{waiting ? "Keep your requests moving." : "Your latest requests."}</p>
             </div>
           </div>
           <div className="reply-tickets">
-            {requestList.map((t) => (
+            {requestList.map((r) => (
               <Link
-                key={t.id}
+                key={r.key}
                 to="/portal/requests"
-                search={{ ticket: t.id, ...(needsReply.length ? { tab: "conversation" } : {}) }}
+                search={{ ticket: r.key, ...(waiting ? { tab: "conversation" } : {}) }}
               >
                 <span>
                   <small>
-                    {t.id} · {t.kind}
+                    {r.key} · {TYPE_LABEL[r.type]}
                   </small>
-                  <strong>{t.subject}</strong>
+                  <strong>{r.subject}</strong>
                 </span>
                 <ArrowUpRight size={16} />
               </Link>
@@ -344,17 +335,6 @@ export function Dashboard() {
           <TriangleAlert size={14} />
           Needs attention
         </strong>
-        {toApprove.map((t) => (
-          <Link
-            key={t.id}
-            to="/portal/requests"
-            search={{ ticket: t.id }}
-            className="attention-pill amber"
-          >
-            {t.author} asks for {t.request?.positions} × {t.subject}: approve or decline
-            <ArrowUpRight size={12} />
-          </Link>
-        ))}
         {short.map((o) => (
           <Link
             key={o.key}

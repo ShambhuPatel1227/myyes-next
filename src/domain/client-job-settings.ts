@@ -67,6 +67,14 @@ export const jobSettingsRecord = z.object({
       datalinkLocation: text.nullable(),
     }),
   ),
+  /** What the client sees in Headcount. Missing until the platform sends it. */
+  headcount: z
+    .object({
+      conversionHours: id.nullable(),
+      showTimerackId: z.boolean(),
+      vmsClientKey: text.nullable(),
+    })
+    .optional(),
   updatedAt: text.nullable(),
 });
 export type JobSettingsRecord = z.infer<typeof jobSettingsRecord>;
@@ -88,6 +96,11 @@ export function settingsForm({ settings: s, sites, ...ids }: JobSettingsRecord):
   };
   put("avionteCompanyId", ids.avionteCompanyId);
   put("datalinkCompanyKey", ids.datalinkCompanyKey);
+  if (ids.headcount) {
+    put("conversionHours", ids.headcount.conversionHours);
+    put("showTimerackId", ids.headcount.showTimerackId ? "yes" : "");
+    put("vmsClientKey", ids.headcount.vmsClientKey);
+  }
   put("template", s.template);
   put("openStatusId", s.openStatusId);
   put("defaultJobType", s.defaultJobType);
@@ -202,6 +215,19 @@ export function settingsBody(form: JobSettingsForm, saved: JobSettingsRecord) {
   for (const key of ["avionteCompanyId", "datalinkCompanyKey"]) {
     const known = number(key);
     if (changed(key)) body[key] = known ?? null;
+  }
+  if (saved.headcount && ["conversionHours", "showTimerackId", "vmsClientKey"].some(changed)) {
+    const hours = value("conversionHours");
+    const vmsClientKey = value("vmsClientKey");
+    if (hours && !(/^[1-9]\d*$/.test(hours) && Number(hours) <= 10_000))
+      problems["conversionHours"] = "Enter whole hours from 1 to 10,000";
+    if (vmsClientKey && !/^[A-Za-z0-9_-]{1,50}$/.test(vmsClientKey))
+      problems["vmsClientKey"] = "Use letters, numbers, - and _";
+    body["headcount"] = {
+      conversionHours: hours ? Number(hours) : null,
+      showTimerackId: value("showTimerackId") === "yes",
+      vmsClientKey: vmsClientKey || null,
+    };
   }
   const sites = saved.sites.flatMap(({ siteId }) => {
     const site: Record<string, unknown> = {};

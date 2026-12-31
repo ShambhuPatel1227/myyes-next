@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { can, type User } from "./myyes";
+import { orderChanges } from "./order-changes";
 
 /** A client's orders as the platform API returns them (`/orders`), and the rules for showing them. */
 
@@ -39,6 +40,10 @@ const order = z.object({
   openedOn: text,
   daysOpen: count,
   stageNote: text.nullable(),
+  /** Who asked: the client, a release, or "Keep this order filled". */
+  origin: z.enum(["client", "replacement", "backfill"]).default("client"),
+  /** The job order whose people this order replaces. */
+  replacementFor: text.nullable().default(null),
 });
 export type PlatformOrder = z.infer<typeof order>;
 
@@ -99,6 +104,8 @@ export const orderDetail = order.extend({
   request: request.nullable(),
   needsReply: z.boolean(),
   activity: z.array(z.object({ at: text, type: text, message: text, by: text.nullable() })),
+  /** Null until the job order exists. */
+  changes: orderChanges.nullable().default(null),
   lastUpdated: when,
 });
 export type OrderDetail = z.infer<typeof orderDetail>;
@@ -195,6 +202,16 @@ const EVENTS: Record<string, string> = {
   declined: "Order declined",
   cancelled: "Order cancelled",
   associate_started: "Associate started",
+  headcount_requested: "Headcount change requested",
+  headcount_updated: "Headcount updated",
+  headcount_declined: "Headcount change not approved",
+  release_requested: "Release requested",
+  release_completed: "Release completed",
+  replacement_ordered: "Replacement ordered",
+  keep_filled_on: "Keep this order filled turned on",
+  keep_filled_off: "Keep this order filled turned off",
+  backfill_ordered: "Replacement ordered automatically",
+  backfill_skipped: "No automatic replacement",
 };
 export const eventLabel = (type: string) =>
   EVENTS[type] ?? (type.charAt(0).toUpperCase() + type.slice(1)).replaceAll("_", " ");

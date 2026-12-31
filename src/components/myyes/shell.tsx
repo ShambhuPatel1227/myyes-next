@@ -32,10 +32,10 @@ import { locationPages, useLocationView, useSiteScope, useSwitchClient } from ".
 import { namesOtherSite } from "@/domain/access";
 import { NEAR_HOURS, nearLine, watchlist, within } from "@/domain/conversions";
 import { dueAlerts, hearsClient } from "@/domain/notifications";
-import { visibleKinds, visibleRequests } from "@/domain/requests";
 import { staffOrderFilters } from "@/domain/staff-orders";
 import { NOW } from "@/api/mock";
 import { endSession } from "@/api/platform";
+import { requestListOptions } from "@/api/requests";
 import { staffOrderListOptions } from "@/api/staff-orders";
 import { useTourStatus } from "@/lib/tour-status";
 import { isClosed } from "@/domain/admin";
@@ -127,9 +127,11 @@ export function Shell({ children, admin = false }: { children: ReactNode; admin?
     allItems.find((item) => item[1] === pathname)?.[0] ??
     (pathname.startsWith("/admin/orders")
       ? "Order workspace"
-      : pathname === "/portal/settings"
-        ? "Settings"
-        : "Dashboard");
+      : pathname.startsWith("/admin/requests")
+        ? "Requests & Questions"
+        : pathname === "/portal/settings"
+          ? "Settings"
+          : "Dashboard");
   const ticketOnly = admin && !user.platformRole && user.role === "ticket_viewer";
   // Key the entrance on the resolved location: it changes when the new page has rendered.
   const shown = usePath();
@@ -146,25 +148,18 @@ export function Shell({ children, admin = false }: { children: ReactNode; admin?
   const lease = previewing
     ? db.leases.find((l) => l.staff === demo.staff?.name && !l.revoked)
     : undefined;
-  const ownRequests = {
-    company: demo.company,
-    me: user.name,
-    kinds: visibleKinds(
-      lease
-        ? {
-            ...user,
-            capabilities: (user.capabilities ?? []).filter((k) => lease.pages.includes(k)),
-          }
-        : user,
-      previewing,
-    ),
-    scope: "mine" as const,
-    sites: siteScope,
-    approver: can(user, "approve-client-order", { preview: demo.preview }),
-  };
-  const toAnswer = admin
-    ? 0
-    : visibleRequests(demo.tickets, { ...ownRequests, view: "reply" }).length;
+  const seesRequests = !admin && !previewing && can(user, "requests");
+  const waiting = useQuery({
+    ...requestListOptions(user.email, { view: "needs_reply" }),
+    enabled: seesRequests,
+    refetchInterval: 60_000,
+  });
+  const words = query.trim().replace(/^#/, "").slice(0, 100);
+  const found = useQuery({
+    ...requestListOptions(user.email, { search: words, pageSize: 5 }),
+    enabled: seesRequests && globalSearch && words.length > 1,
+  });
+  const toAnswer = (seesRequests && waiting.data?.total) || 0;
   const visibleAdmin = adminGroups.flatMap((g) => g.items.filter((i) => can(user, i[3])));
   const scope = admin ? scopeClients(db, user) : [];
   const scopeNames = scope.map((c) => c.name);
@@ -270,7 +265,13 @@ export function Shell({ children, admin = false }: { children: ReactNode; admin?
       notes.push({
         text: n.text,
         time: "Just now",
-        go: () => openHref(n.to.startsWith("/portal/") ? n.to : "/portal/requests"),
+        // Notices still come from sample data, so their request numbers are not real ones.
+        go: () =>
+          openHref(
+            n.to.startsWith("/portal/") && !n.to.startsWith("/portal/requests")
+              ? n.to
+              : "/portal/requests",
+          ),
       });
     for (const a of db.announcements.filter(
       (x) =>
@@ -287,7 +288,6 @@ export function Shell({ children, admin = false }: { children: ReactNode; admin?
       });
     const samples: [string, string, string, string][] = [
       ["mbr", "Your November business review is ready", "5 minutes ago", "/portal/mbr"],
-      ["questions", "YES replied to your billing question", "1 hour ago", "/portal/requests"],
       ["headcount", "New associate starts this week", "2 hours ago", "/portal/headcount"],
     ];
     for (const [key, text, time, to] of samples)
@@ -422,7 +422,7 @@ export function Shell({ children, admin = false }: { children: ReactNode; admin?
                                 }
                           }
                           title={collapsed ? label : undefined}
-                          className={`nav-item ${pathname === to || sub?.[0] === to || (to === "/admin/orders" && pathname.startsWith("/admin/orders")) || (pathname === "/" && label === "Dashboard") ? "active" : ""}`}
+                          className={`nav-item ${pathname === to || sub?.[0] === to || (["/admin/orders", "/admin/requests"].includes(to) && pathname.startsWith(to)) || (pathname === "/" && label === "Dashboard") ? "active" : ""}`}
                           onClick={() => setMobile(false)}
                         >
                           <Icon size={18} />
@@ -850,25 +850,18 @@ export function Shell({ children, admin = false }: { children: ReactNode; admin?
                           <ArrowUpRight size={16} />
                         </Link>
                       ))}
-                  {show("requests") &&
-                    visibleRequests(demo.tickets, {
-                      ...ownRequests,
-                      scope: can(user, "manage") ? "company" : "mine",
-                      q,
-                    })
-                      .slice(0, 5)
-                      .map((t) => (
-                        <Link
-                          key={t.id}
-                          to="/portal/requests"
-                          search={{ ticket: t.id }}
-                          onClick={close}
-                        >
-                          <MessagesSquare size={18} />
-                          {t.id} · {t.subject}
-                          <ArrowUpRight size={16} />
-                        </Link>
-                      ))}
+                  {found.data?.items.map((r) => (
+                    <Link
+                      key={r.key}
+                      to="/portal/requests"
+                      search={{ ticket: r.key }}
+                      onClick={close}
+                    >
+                      <MessagesSquare size={18} />
+                      {r.key} · {r.subject}
+                      <ArrowUpRight size={16} />
+                    </Link>
+                  ))}
                 </>
               );
             })()}

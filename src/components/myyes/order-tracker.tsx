@@ -12,6 +12,8 @@ import {
   Hourglass,
   MessageCircleQuestion,
   Send,
+  UserRoundMinus,
+  UsersRound,
 } from "lucide-react";
 import { toast } from "sonner";
 import { NOW } from "@/api/mock";
@@ -25,11 +27,19 @@ import {
   TRACKER_REFRESH_MS,
 } from "@/api/orders";
 import { ApiError } from "@/api/platform";
-import { eventLabel, type OrderDetail } from "@/domain/client-orders";
+import {
+  eventLabel,
+  ORDER_STATUS,
+  type OrderDetail,
+  type OrderStatus,
+} from "@/domain/client-orders";
 import { dateLabel } from "@/domain/myyes";
+import type { OrderChanges } from "@/domain/order-changes";
 import { currentStep, type ClientOrder, type ClientStatus } from "@/domain/tracker";
 import { Link } from "@/lib/navigation";
 import { Drawer } from "./admin-ui";
+import { HeadcountForm } from "./headcount";
+import { KeepFilled } from "./keep-filled";
 import { PipelineView } from "./open-orders";
 import { Badge, Button } from "./primitives";
 import {
@@ -42,6 +52,7 @@ import {
   useOrderSites,
   useOrderUser,
 } from "./use-orders";
+import { useRequestUser } from "./use-requests";
 
 const weekday = (d: string) =>
   new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" }).format(
@@ -124,7 +135,12 @@ export function OrderTracker({ id }: { id: string }) {
 
 function Tracker({ id, o }: { id: string; o: OrderDetail }) {
   const { access } = useOrderUser();
+  const mayRelease = useRequestUser().access.associate;
+  const { keep } = useOrderSites();
   const [ask, setAsk] = useState(false);
+  const [resize, setResize] = useState(false);
+  const { changes } = o;
+  const running = o.status === "open" || o.status === "filled";
   return (
     <article className="tracker" aria-label={`Order ${o.key}`}>
       <header className="tracker-head">
@@ -136,15 +152,54 @@ function Tracker({ id, o }: { id: string; o: OrderDetail }) {
             <OrderStatusBadge status={o.status} />
           </p>
         </div>
-        {access.ask && (
+        {(access.ask || changes?.canChange) && (
           <div className="tracker-actions">
-            <Button onClick={() => setAsk(true)}>
-              <MessageCircleQuestion size={15} />
-              Ask about this order
-            </Button>
+            {changes?.canChange && (
+              <>
+                <Button disabled={changes.headcount !== null} onClick={() => setResize(true)}>
+                  <UsersRound size={15} />
+                  Change headcount
+                </Button>
+                {mayRelease && o.filled > 0 && (
+                  <Link
+                    className="action"
+                    to="/portal/orders/$id/release"
+                    params={{ id }}
+                    search={keep}
+                  >
+                    <UserRoundMinus size={15} />
+                    Release &amp; replace
+                  </Link>
+                )}
+              </>
+            )}
+            {access.ask && (
+              <Button onClick={() => setAsk(true)}>
+                <MessageCircleQuestion size={15} />
+                Ask about this order
+              </Button>
+            )}
           </div>
         )}
       </header>
+      {changes?.headcount && (
+        <p className="tracker-notice">
+          <Hourglass size={16} aria-hidden="true" />
+          {changes.headcount.key}: headcount {changes.headcount.from} → {changes.headcount.to}{" "}
+          {changes.headcount.approved
+            ? "was approved. YES is updating the job order."
+            : "is waiting for YES."}
+        </p>
+      )}
+      {o.replacementFor && (
+        <p className="tracker-notice">
+          Replaces associates on{" "}
+          <Link to="/portal/orders/$id" params={{ id: o.replacementFor }} search={keep}>
+            {o.replacementFor}
+          </Link>
+          {o.origin === "backfill" && ", ordered automatically to keep it filled"}.
+        </p>
+      )}
       {o.needsReply && <Reply id={id} o={o} canReply={access.reply} />}
       <section className="tracker-tiles" aria-label="Positions">
         <Tile label="Requested" value={o.requested} />
@@ -214,12 +269,24 @@ function Tracker({ id, o }: { id: string; o: OrderDetail }) {
             <Updated at={o.lastUpdated} />
           </section>
         </div>
-        {(o.status === "open" || o.status === "filled") && (
+        {(running || changes) && (
           <div className="tracker-side">
-            <NextShift id={id} open={o.open} />
+            {running && <NextShift id={id} open={o.open} />}
+            {running && changes && <KeepFilled o={o} changes={changes} />}
+            {changes && changes.replacements.length > 0 && (
+              <Replacements list={changes.replacements} />
+            )}
           </div>
         )}
       </div>
+      <Drawer
+        open={resize}
+        onClose={() => setResize(false)}
+        title="Change headcount"
+        subtitle={`${o.key} · ${o.title}`}
+      >
+        {resize && <HeadcountForm o={o} onDone={() => setResize(false)} />}
+      </Drawer>
       <Drawer
         open={ask}
         onClose={() => setAsk(false)}
@@ -240,6 +307,35 @@ function Tracker({ id, o }: { id: string; o: OrderDetail }) {
         />
       </Drawer>
     </article>
+  );
+}
+
+function Replacements({ list }: { list: OrderChanges["replacements"] }) {
+  const { keep } = useOrderSites();
+  return (
+    <section className="panel tracker-card" aria-label="Replacement orders">
+      <h2>Replacement orders</h2>
+      <ul className="associate-requests">
+        {list.map((r) => {
+          const status = Object.keys(ORDER_STATUS).find((s): s is OrderStatus => s === r.status);
+          return (
+            <li key={r.key}>
+              <span>
+                <Link to="/portal/orders/$id" params={{ id: r.key }} search={keep}>
+                  {r.key}
+                </Link>
+                <small>
+                  {r.positions} {r.positions === 1 ? "person" : "people"} by{" "}
+                  {dateLabel(r.startDate)}
+                  {r.origin === "backfill" && " · automatic"}
+                </small>
+              </span>
+              {status && <OrderStatusBadge status={status} />}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 

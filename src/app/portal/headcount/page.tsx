@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Headcount } from "@/components/myyes/core-pages";
+import { Headcount } from "@/components/myyes/headcount-page";
 import { pageMeta } from "@/lib/metadata";
 
 export const metadata: Metadata = pageMeta({

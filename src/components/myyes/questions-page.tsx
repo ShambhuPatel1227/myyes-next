@@ -1,38 +1,36 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useSearch } from "@/lib/navigation";
-import { FileText, Plus, Send, TriangleAlert, X } from "lucide-react";
-import { toast } from "sonner";
-import { NOW, type Invoice } from "@/api/mock";
-import { sessionUser, can, dateLabel } from "@/domain/myyes";
-import {
-  QUESTION_CATEGORIES,
-  QUESTION_HELD,
-  QUESTION_SENT,
-  contextPrefill,
-  emptyQuestion,
-  invoiceLines,
-  latestResponse,
-  submitQuestion,
-  type QuestionFields,
-} from "@/domain/questions";
-import { useWorkspace } from "./use-data";
-import { useDemo } from "./context";
+import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Plus, Send, TriangleAlert } from "lucide-react";
+import { askQuestion, requestListOptions } from "@/api/requests";
+import { QUESTION_CATEGORIES } from "@/domain/questions";
+import { clientStatus } from "@/domain/request-contract";
+import { Link, useSearch } from "@/lib/navigation";
+import type { Search } from "@/lib/search";
 import { Field } from "./order-form";
 import { Badge, Button, Empty, PageHeading, Section } from "./primitives";
 import { useLeaveGuard } from "./use-leave-guard";
-import { useLocationView } from "./use-location";
+import { Loaded, stamp, useOrderSites } from "./use-orders";
+import { RequestPreviewNotice, useRequestUser, useSendRequest } from "./use-requests";
 
-const newKey = () =>
-  `q_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`.padEnd(16, "0");
+type Fields = { subject: string; category: string; message: string };
 
-type Errors = Partial<Record<"subject" | "category" | "message", string>>;
+/** What a link from another page fills in. "Ask about this invoice" names the invoice. */
+function prefilled({ subject, context_type, context_ref }: Search): Fields {
+  const invoice =
+    context_type?.startsWith("invoice") && context_ref && typeof context_ref === "object"
+      ? (context_ref as { invoice_number?: unknown }).invoice_number
+      : undefined;
+  const about = subject ?? (typeof invoice === "string" ? `Question about invoice ${invoice}` : "");
+  return {
+    subject: about.slice(0, 200),
+    category: about.toLowerCase().includes("invoice") ? "Billing" : "",
+    message: "",
+  };
+}
 
-/**
- * The "Submit a Question" form: subject, category, message, and the invoice reference banner
- * when the URL carries one. On success it opens the new request.
- */
+/** The "Submit a Question" form. On success it opens the new question. */
 export function QuestionForm({
   onCancel,
   guardKeys = [],
@@ -42,60 +40,14 @@ export function QuestionForm({
   guardKeys?: string[];
   autoFocus?: boolean;
 }) {
-  const data = useWorkspace();
-  const demo = useDemo();
   const search = useSearch();
-  const navigate = useNavigate();
-  const view = useLocationView();
-  const user = sessionUser(demo.client);
-  const client = demo.db.clients.find((c) => c.name === demo.company);
-  const canInvoices = (!client || client.features.includes("invoices")) && can(user, "invoices");
-  const lines = useMemo(() => {
-    const cache = new Map<string, ReturnType<typeof invoiceLines>>();
-    return (inv: Invoice) => {
-      if (!cache.has(inv.id)) cache.set(inv.id, invoiceLines(inv, data.associates));
-      return cache.get(inv.id)!;
-    };
-  }, [data.associates]);
-  const prefill = contextPrefill(search.context_type, search.context_ref, {
-    invoices: data.invoices,
-    lines,
-  });
-  const fromUrl = (): QuestionFields => ({
-    ...emptyQuestion(),
-    ...(search.subject
-      ? {
-          subject: search.subject,
-          category: search.subject.toLowerCase().includes("invoice") ? "Billing" : "",
-        }
-      : {}),
-    ...(prefill
-      ? {
-          subject: prefill.subject,
-          category: prefill.category,
-          contextType: search.context_type ?? "",
-          contextRef:
-            typeof search.context_ref === "string"
-              ? search.context_ref
-              : JSON.stringify(search.context_ref),
-        }
-      : {}),
-  });
-  const [start, setStart] = useState<QuestionFields>(fromUrl);
-  const [f, setF] = useState<QuestionFields>(fromUrl);
-  const [errors, setErrors] = useState<Errors>({});
-  const [problem, setProblem] = useState("");
-  const key = useRef(newKey());
-  const sending = useRef(false);
+  const { access } = useRequestUser();
+  const { sites, selected } = useOrderSites();
+  const [start] = useState(() => prefilled(search));
+  const [f, setF] = useState(start);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [errors, setErrors] = useState<Partial<Fields>>({});
   const subjectRef = useRef<HTMLInputElement>(null);
-  const contextKey = `${search.subject ?? ""}|${search.context_type ?? ""}|${JSON.stringify(search.context_ref ?? "")}`;
-  useEffect(() => {
-    const v = fromUrl();
-    setStart(v);
-    setF(v);
-    // Only when the URL's prefill changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contextKey]);
   useEffect(() => {
     if (!autoFocus && !search.new_request) return;
     // After the route has settled its own focus and scroll.
@@ -103,133 +55,63 @@ export function QuestionForm({
     return () => window.clearTimeout(id);
   }, [autoFocus, search.new_request]);
   const guard = useLeaveGuard(JSON.stringify(f) !== JSON.stringify(start), guardKeys);
-  const held =
-    view.selected &&
-    demo.db.locations.some((l) => l.name === view.selected && (l.hold || !l.owner));
-  const set = (k: keyof QuestionFields) => (e: { target: { value: string } }) => {
-    const value = e.target.value;
+  const sending = useSendRequest(askQuestion, guard.release);
+  if (!access.question)
+    return <Empty text="Your access does not include asking questions. Ask your administrator." />;
+  const site = picked ?? String((selected ?? (sites.length === 1 ? sites[0] : null))?.id ?? "");
+  const set = (k: keyof Fields) => (e: { target: { value: string } }) => {
+    const { value } = e.target;
     setF((x) => ({ ...x, [k]: value }));
-    if (k in errors) setErrors((x) => ({ ...x, [k]: undefined }));
+    if (errors[k]) setErrors(({ [k]: _, ...rest }) => rest);
   };
-  const removeReference = () => {
-    setF((x) => ({ ...x, contextType: "", contextRef: "", subject: "", category: "" }));
-    navigate({
-      to: ".",
-      search: (prev) => ({
-        ...prev,
-        context_type: undefined,
-        context_ref: undefined,
-        subject: undefined,
-      }),
-      replace: true,
-    });
-  };
-  if (held)
-    return (
-      <p className="form-status" role="status">
-        {QUESTION_HELD}
-      </p>
-    );
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (sending.current) return;
-    const missing: Errors = {
+  const submit = () => {
+    const missing: Partial<Fields> = {
       ...(f.subject.trim() ? {} : { subject: "Enter a subject." }),
       ...(f.category ? {} : { category: "Choose a category." }),
       ...(f.message.trim() ? {} : { message: "Enter your question." }),
     };
-    if (Object.keys(missing).length) {
-      setErrors(missing);
-      setProblem("");
-      document.getElementById(`question-${Object.keys(missing)[0]}`)?.focus();
+    setErrors(missing);
+    const first = Object.keys(missing)[0];
+    if (first) {
+      sending.setProblem("");
+      document.getElementById(`question-${first}`)?.focus();
       return;
     }
-    sending.current = true;
-    const r = submitQuestion(f, {
-      tickets: demo.tickets,
-      company: demo.company,
-      author: user.name,
-      location: view.selected,
-      key: key.current,
-      now: NOW,
-      date: dateLabel(NOW),
-      verify: {
-        canInvoices,
-        allLocations: !view.selected,
-        invoices: data.invoices,
-        lines,
-      },
+    sending.submit({
+      subject: f.subject.trim(),
+      category: f.category,
+      message: f.message.trim(),
+      siteId: Number(site) || undefined,
     });
-    sending.current = false;
-    if (r.problem !== null) {
-      setProblem(r.problem);
-      return;
-    }
-    if (demo.preview) {
-      toast.info("Preview only: this question was not sent.");
-      setStart(emptyQuestion());
-      setF(emptyQuestion());
-      key.current = newKey();
-      return;
-    }
-    if (!r.existing) {
-      demo.setTickets([r.value, ...demo.tickets]);
-      demo.notify(
-        "staff",
-        demo.company,
-        `New question ${r.value.id}: ${r.value.subject}`,
-        r.value.id,
-      );
-      demo.log("client", "ticket.create", r.value.id, {
-        kind: "Question",
-        category: r.value.category ?? "General",
-      });
-      toast.success(QUESTION_SENT);
-    }
-    guard.release();
-    navigate({ to: "/portal/requests", search: { ticket: r.value.id } });
   };
-  const described = (k: keyof Errors) => (errors[k] ? `question-${k}-error` : undefined);
+  const control = (k: keyof Fields) => ({
+    id: `question-${k}`,
+    name: k,
+    required: true,
+    value: f[k],
+    onChange: set(k),
+    "aria-invalid": Boolean(errors[k]),
+    "aria-describedby": errors[k] ? `question-${k}-error` : undefined,
+  });
   return (
-    <form className="question-form" noValidate onSubmit={submit}>
-      {prefill && f.contextType && (
-        <div className="question-context" role="note">
-          <FileText size={18} />
-          <div>
-            <strong>{prefill.title}</strong>
-            <small>{prefill.details}</small>
-          </div>
-          <button type="button" className="table-text-button" onClick={removeReference}>
-            <X size={14} />
-            Remove Reference
-          </button>
-        </div>
-      )}
-      <input type="hidden" name="context_type" value={f.contextType} />
-      <input type="hidden" name="context_ref" value={f.contextRef} />
+    <form
+      className="question-form"
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit();
+      }}
+    >
       <Field id="question-subject" label="Subject" required error={errors.subject}>
         <input
           ref={subjectRef}
-          id="question-subject"
-          name="subject"
-          required
+          maxLength={200}
           placeholder="Brief summary of your question"
-          value={f.subject}
-          onChange={set("subject")}
-          aria-invalid={Boolean(errors.subject)}
-          aria-describedby={described("subject")}
+          {...control("subject")}
         />
       </Field>
       <Field id="question-category" label="Category" required error={errors.category}>
-        <select
-          id="question-category"
-          name="category"
-          required
-          value={f.category}
-          onChange={set("category")}
-          aria-invalid={Boolean(errors.category)}
-          aria-describedby={described("category")}
-        >
+        <select {...control("category")}>
           <option value="">Select a category...</option>
           {QUESTION_CATEGORIES.map((c) => (
             <option key={c} value={c}>
@@ -238,23 +120,30 @@ export function QuestionForm({
           ))}
         </select>
       </Field>
+      {sites.length > 1 && (
+        <Field id="question-site" label="Location">
+          <select id="question-site" value={site} onChange={(e) => setPicked(e.target.value)}>
+            <option value="">Not about one location</option>
+            {sites.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
       <Field id="question-message" label="Message" required error={errors.message}>
         <textarea
-          id="question-message"
-          name="message"
-          required
           rows={6}
+          maxLength={2000}
           placeholder="Describe your question or issue in detail..."
-          value={f.message}
-          onChange={set("message")}
-          aria-invalid={Boolean(errors.message)}
-          aria-describedby={described("message")}
+          {...control("message")}
         />
       </Field>
-      {problem && (
+      {sending.problem && (
         <p className="form-error" role="alert">
           <TriangleAlert size={15} />
-          {problem}
+          {sending.problem}
         </p>
       )}
       <div className="question-actions">
@@ -263,9 +152,9 @@ export function QuestionForm({
             Cancel
           </Button>
         )}
-        <Button primary type="submit">
+        <Button primary type="submit" disabled={sending.pending}>
           <Send size={14} />
-          Submit Question
+          {sending.pending ? "Sending…" : "Submit Question"}
         </Button>
       </div>
       {guard.dialog}
@@ -273,80 +162,75 @@ export function QuestionForm({
   );
 }
 
-/** Ask a question: the inline "Submit a Question" form and the user's own questions. */
+/** Ask a question: the form and this person's latest questions. */
 export function Questions() {
-  const demo = useDemo();
-  const view = useLocationView();
-  const user = sessionUser(demo.client);
-  const client = demo.db.clients.find((c) => c.name === demo.company);
-  const canInvoices = (!client || client.features.includes("invoices")) && can(user, "invoices");
-  const held =
-    view.selected &&
-    demo.db.locations.some((l) => l.name === view.selected && (l.hold || !l.owner));
-  const mine = demo.tickets.filter(
-    (t) =>
-      t.kind === "Question" &&
-      t.author === user.name &&
-      (t.client ?? demo.company) === demo.company &&
-      (!t.location || view.names === null || view.names.includes(t.location)),
-  );
+  const { email, previewing, access } = useRequestUser();
+  const { selected } = useOrderSites();
+  const mine = useQuery({
+    ...requestListOptions(email, { type: "question", siteId: selected?.id }),
+    enabled: !previewing,
+  });
   return (
     <>
       <PageHeading title="Ask a question" subtitle="Get answers from your YES team.">
-        {!held && (
+        {access.question && (
           <Button onClick={() => document.getElementById("question-subject")?.focus()}>
             <Plus size={16} />
             Ask a question
           </Button>
         )}
       </PageHeading>
-      <div className="questions-layout">
-        <Section title="Submit a Question">
-          <QuestionForm />
-        </Section>
-        <Section title="My Questions">
-          {mine.length ? (
-            <div className="question-list">
-              {mine.map((t) => {
-                const response = latestResponse(t);
-                return (
-                  <article className="question-card" key={t.id}>
-                    <div>
-                      <h3>
-                        {demo.preview ? (
-                          t.subject
-                        ) : (
-                          <Link to="/portal/requests" search={{ ticket: t.id }}>
-                            {t.subject}
-                          </Link>
-                        )}
-                      </h3>
-                      <span className="question-badges">
-                        {t.context?.invoice && canInvoices && <Badge tone="blue">Invoice</Badge>}
-                        <Badge tone={t.status === "Needs your reply" ? "amber" : "neutral"}>
-                          {t.status}
-                        </Badge>
-                      </span>
-                    </div>
-                    <small>
-                      {t.id} · {t.category ?? "General"} · {t.date}
-                    </small>
-                    <p>{t.message}</p>
-                    {response && (
-                      <div className="question-response">
-                        <strong>Response from YES</strong>
-                        <p>{response}</p>
-                      </div>
+      {previewing ? (
+        <RequestPreviewNotice />
+      ) : (
+        <div className="questions-layout">
+          <Section title="Submit a Question">
+            <QuestionForm />
+          </Section>
+          <Section title="My Questions">
+            <Loaded query={mine}>
+              {({ items, total }) =>
+                items.length ? (
+                  <div className="question-list">
+                    {items.map((q) => {
+                      const [label, tone] = clientStatus(q);
+                      return (
+                        <article className="question-card" key={q.key}>
+                          <div>
+                            <h3>
+                              <Link
+                                to="/portal/requests"
+                                search={{ ticket: q.key, tab: "conversation" }}
+                              >
+                                {q.subject}
+                              </Link>
+                            </h3>
+                            <span className="question-badges">
+                              <Badge tone={tone}>{label}</Badge>
+                            </span>
+                          </div>
+                          <small>
+                            {[q.key, q.category ?? "General", q.order?.key, stamp(q.sentAt)]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </small>
+                        </article>
+                      );
+                    })}
+                    {total > items.length && (
+                      <Link to="/portal/requests" className="text-link">
+                        View all {total} questions
+                      </Link>
                     )}
-                  </article>
-                );
-              })}
-            </div>
-          ) : (
-            <Empty text="You have not asked any questions yet." />
-          )}
-        </Section>
-      </div>
+                  </div>
+                ) : (
+                  <Empty text="You have not asked any questions yet." />
+                )
+              }
+            </Loaded>
+          </Section>
+        </div>
+      )}
     </>
   );
 }

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ReleasePage } from "@/components/myyes/release-form";
+import { OrderReleasePage } from "@/components/myyes/release-form";
 import { pageMeta } from "@/lib/metadata";
 
 export const metadata: Metadata = pageMeta({
@@ -11,5 +11,5 @@ type Props = { params: Promise<{ id: string }> };
 
 export default async function Page({ params }: Props) {
   const id = decodeURIComponent((await params).id);
-  return <ReleasePage id={id} />;
+  return <OrderReleasePage id={id} />;
 }
