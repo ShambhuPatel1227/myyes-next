@@ -599,10 +599,6 @@ export function Shell({ children, admin = false }: { children: ReactNode; admin?
               <strong>{current}</strong>
             </div>
             <div className="topbar-actions">
-              <span className="demo-pill">
-                <i />
-                Demo workspace
-              </span>
               <AssistantButton onClick={() => setAssistant(true)} />
               <button
                 className="icon-button"
@@ -627,15 +623,8 @@ export function Shell({ children, admin = false }: { children: ReactNode; admin?
                 <Bell size={18} />
                 {unread > 0 && <i />}
               </button>
-              {admin ? (
+              {admin && (
                 <ClientPortalLink className="action portal-link">Client Portal</ClientPortalLink>
-              ) : (
-                <span className="avatar avatar-small">
-                  {user.name
-                    .split(" ")
-                    .map((n) => n[0])
-                    .join("")}
-                </span>
               )}
             </div>
           </header>
