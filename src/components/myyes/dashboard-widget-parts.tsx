@@ -1,17 +1,12 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useNavigate } from "@/lib/navigation";
-import type { Associate } from "@/api/mock";
+import { Link } from "@/lib/navigation";
+import type { DashboardPerson } from "@/domain/client-dashboard";
 import { dateLabel } from "@/domain/myyes";
 import { widgetDef } from "@/domain/dashboard-layout";
 import { Empty } from "./primitives";
-
-const initials = (name: string) =>
-  name
-    .split(" ")
-    .map((s) => s[0])
-    .join("");
+import { initials } from "./use-orders";
 
 export function Kpi({ id, value, note }: { id: string; value: ReactNode; note: string }) {
   return (
@@ -23,15 +18,17 @@ export function Kpi({ id, value, note }: { id: string; value: ReactNode; note: s
   );
 }
 
+/** `opens` is the Headcount search for someone still at work; people who left have no page there. */
 export function PeopleTable({
   rows,
-  dateOf,
+  dateName,
+  opens,
 }: {
-  rows: Associate[];
-  dateOf: (a: Associate) => string;
+  rows: DashboardPerson[];
+  dateName: string;
+  opens?: ((person: DashboardPerson) => Record<string, string>) | undefined;
 }) {
-  const navigate = useNavigate();
-  if (!rows.length) return <Empty text="No associates in this view." />;
+  if (!rows.length) return <Empty text="No associates in this view." hint="" />;
   return (
     <div className="table-scroll">
       <table className="data-table compact">
@@ -39,29 +36,36 @@ export function PeopleTable({
           <tr>
             <th>Associate</th>
             <th>Position</th>
-            <th>Date</th>
+            <th>{dateName}</th>
             <th>Location</th>
           </tr>
         </thead>
         <tbody>
-          {rows.map((a, i) => (
-            <tr
-              key={a.id}
-              onClick={() => navigate({ to: "/portal/headcount", search: { associate: a.id } })}
-            >
+          {rows.map((p, i) => (
+            <tr key={p.id}>
               <td>
                 <div className="person-cell">
-                  <span className={`initials initials-${i % 3}`}>{initials(a.name)}</span>
+                  <span className={`initials initials-${i % 3}`} aria-hidden="true">
+                    {initials(p.name)}
+                  </span>
                   <div>
-                    <strong>{a.name}</strong>
-                    <small>{a.id}</small>
+                    <strong>
+                      {opens ? (
+                        <Link to="/portal/headcount" search={opens(p)} className="text-link">
+                          {p.name}
+                        </Link>
+                      ) : (
+                        p.name
+                      )}
+                    </strong>
+                    {p.reason && <small>{p.reason}</small>}
                   </div>
                 </div>
               </td>
-              <td>{a.position}</td>
-              <td>{dateLabel(dateOf(a))}</td>
+              <td>{p.position}</td>
+              <td>{dateLabel(p.date)}</td>
               <td>
-                <span className="location-short">{a.location}</span>
+                <span className="location-short">{p.location ?? "—"}</span>
               </td>
             </tr>
           ))}

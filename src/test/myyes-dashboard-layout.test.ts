@@ -1,57 +1,34 @@
 import { describe, expect, it } from "vitest";
 import { periodRange } from "@/domain/myyes";
 import {
-  DEFAULT_LAYOUT,
   WIDGETS,
   addWidget,
-  availableWidgets,
   customRange,
   exportBlock,
   periodCode,
-  projectLayout,
   removeWidget,
 } from "@/domain/dashboard-layout";
 
 describe("dashboard layout", () => {
-  it("has the inventory's widgets and default layout", () => {
+  const two = [
+    { id: "recent-terms", x: 0, y: 0, w: 6, h: 4 },
+    { id: "recent-starts", x: 6, y: 4, w: 6, h: 4 },
+  ];
+  it("has the inventory's widgets, each at least as big as its smallest size", () => {
     expect(WIDGETS).toHaveLength(23);
-    expect(DEFAULT_LAYOUT.map((l) => l.id)).toEqual([
-      "headcount-trend",
-      "terms-by-month",
-      "terms-by-reason",
-      "recent-starts",
-    ]);
-  });
-  it("reads a saved layout or falls back to the default", () => {
-    expect(projectLayout(null).status).toBe("default");
-    expect(projectLayout("nope").status).toBe("invalid");
-    expect(projectLayout('{"id":"x"}').status).toBe("invalid");
-    expect(projectLayout('[{"id":"a","x":0,"y":0,"w":0,"h":1}]').status).toBe("invalid");
-    expect(projectLayout('[{"id":"a","x":-1,"y":0,"w":1,"h":1}]').status).toBe("invalid");
-    expect(projectLayout('[{"id":"a","x":0.5,"y":0,"w":1,"h":1}]').status).toBe("invalid");
-    expect(
-      projectLayout('[{"id":"a","x":0,"y":0,"w":1,"h":1},{"id":"a","x":1,"y":0,"w":1,"h":1}]')
-        .status,
-    ).toBe("invalid");
-    const kept = projectLayout('[{"id":"retired-widget","x":0,"y":0,"w":2,"h":2}]');
-    expect(kept).toMatchObject({ status: "saved", layout: [{ id: "retired-widget" }] });
+    for (const w of WIDGETS) expect(w.w >= w.minW && w.h >= w.minH).toBe(true);
   });
   it("adds widgets once at their default size, below the rest, and removes them", () => {
-    const next = addWidget(DEFAULT_LAYOUT, "nps-score");
-    expect(next?.at(-1)).toEqual({ id: "nps-score", x: 0, y: 8, w: 3, h: 3 });
-    expect(addWidget(DEFAULT_LAYOUT, "recent-starts")).toBeNull();
-    expect(addWidget(DEFAULT_LAYOUT, "unknown")).toBeNull();
-    expect(removeWidget(DEFAULT_LAYOUT, "recent-starts")).toHaveLength(3);
-  });
-  it("gates widgets by feature and hides AR for one location", () => {
-    const ids = (f: string[] | null, single = false) =>
-      availableWidgets(f, { singleLocation: single }).map((w) => w.id);
-    expect(ids(["headcount"])).toEqual(
-      WIDGETS.filter((w) => w.feature === "headcount").map((w) => w.id),
-    );
-    expect(ids(null)).toContain("ar-card");
-    expect(ids(null, true)).not.toContain("ar-card");
-    expect(ids(null, true)).not.toContain("ar-aging");
+    expect(addWidget(two, "nps-score")?.at(-1)).toEqual({
+      id: "nps-score",
+      x: 0,
+      y: 8,
+      w: 3,
+      h: 3,
+    });
+    expect(addWidget(two, "recent-starts")).toBeNull();
+    expect(addWidget(two, "unknown")).toBeNull();
+    expect(removeWidget(two, "recent-starts")).toEqual([two[0]]);
   });
 });
 

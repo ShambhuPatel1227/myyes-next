@@ -18,37 +18,6 @@ export async function exportWorkbook(
   XLSX.utils.book_append_sheet(book, sheet, type.slice(0, 31));
   XLSX.writeFile(book, `${client.replaceAll(" ", "_")}_${type}_20261210_0900.xlsx`);
 }
-export async function exportPDF(
-  client: string,
-  metrics: { title: string; value: string | number }[],
-) {
-  const { jsPDF } = await import("jspdf");
-  const pdf = new jsPDF();
-  pdf.setFillColor(30, 58, 95);
-  pdf.rect(0, 0, 210, 38, "F");
-  pdf.setTextColor(255);
-  pdf.setFontSize(21);
-  pdf.text("Staffing Dashboard Summary", 16, 23);
-  pdf.setTextColor(30, 58, 95);
-  pdf.setFontSize(12);
-  pdf.text(client, 16, 52);
-  pdf.setFontSize(10);
-  pdf.text("Dec 1, 2026 – Dec 10, 2026 (partial) · America/Denver", 16, 62);
-  metrics.forEach((m, i) => {
-    const x = 16 + (i % 2) * 95,
-      y = 85 + Math.floor(i / 2) * 46;
-    pdf.setDrawColor(220);
-    pdf.roundedRect(x, y, 87, 37, 3, 3);
-    pdf.setFontSize(10);
-    pdf.text(m.title, x + 7, y + 11);
-    pdf.setFontSize(22);
-    pdf.text(String(m.value), x + 7, y + 28);
-  });
-  pdf.setFontSize(10);
-  pdf.text("Account manager: Marcus Bell", 16, 244);
-  pdf.text("Demo data. Source refresh may lag. Turnover excludes conversions.", 16, 255);
-  pdf.save(`${client.replaceAll(" ", "_")}_Dashboard_20261210_0900.pdf`);
-}
 export async function exportReport(client: string, period: string) {
   const { default: PptxGenJS } = await import("pptxgenjs");
   const pptx = new PptxGenJS();

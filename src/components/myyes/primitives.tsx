@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUpRight, CalendarDays, Download, Inbox, LoaderCircle } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { dateLabel, periodRange } from "@/domain/myyes";
+import { dateLabel } from "@/domain/myyes";
 import { PERIODS, customRange, periodCode } from "@/domain/dashboard-layout";
 import { useNavigate, usePath, useSearch } from "@/lib/navigation";
 import { useDark } from "./theme";
@@ -123,8 +123,14 @@ export function Section({
     </section>
   );
 }
-/** `earliest` is the first day a page has data for. */
-export function PeriodControl({ earliest }: { earliest?: string | undefined }) {
+/** `earliest` and `latest` are the first and last day a page has data for. */
+export function PeriodControl({
+  earliest,
+  latest,
+}: {
+  earliest?: string | undefined;
+  latest?: string | undefined;
+}) {
   const search = useSearch();
   const navigate = useNavigate();
   const period = periodCode(search.period);
@@ -175,7 +181,7 @@ export function PeriodControl({ earliest }: { earliest?: string | undefined }) {
 
                   value={from}
                   min={earliest}
-                  max={to || undefined}
+                  max={to || latest}
                   onChange={setFrom}
                 />
               </label>
@@ -186,6 +192,7 @@ export function PeriodControl({ earliest }: { earliest?: string | undefined }) {
 
                   value={to}
                   min={from || earliest}
+                  max={latest}
                   onChange={setTo}
                 />
               </label>
@@ -209,16 +216,6 @@ export function PeriodControl({ earliest }: { earliest?: string | undefined }) {
         </span>
       )}
     </div>
-  );
-}
-export function PeriodLine() {
-  const search = useSearch();
-  const range = periodRange(search.period, search.start, search.end);
-  return (
-    <span>
-      {dateLabel(range.start)} – {dateLabel(range.end)} {range.partial ? "(partial)" : ""} ·
-      America/Denver
-    </span>
   );
 }
 export function Metric({

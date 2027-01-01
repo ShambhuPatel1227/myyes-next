@@ -52,8 +52,6 @@ export interface DemoUi {
   /** Bell items opened (read) or dismissed in this session, by item key. */
   notesRead: string[];
   notesDismissed: string[];
-  /** Saved dashboard layout per portal user email, as the JSON string the save sends. */
-  dashboardLayouts: Record<string, string>;
 }
 const seedUi: DemoUi = {
   density: "comfortable",
@@ -74,7 +72,6 @@ const seedUi: DemoUi = {
   orderColumns: null,
   notesRead: [],
   notesDismissed: [],
-  dashboardLayouts: {},
 };
 interface DemoState {
   ui: DemoUi;

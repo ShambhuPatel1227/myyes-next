@@ -164,13 +164,6 @@ export const chosenPeople = (value: string | undefined): number[] =>
     .slice(0, MOST_PEOPLE)
     .map(Number);
 
-/** The old portal's reminder: from one in five people unrated, and stronger from four in five. */
-export function unratedReminder({ active, activeRated }: RatingsSummary) {
-  const unrated = active - activeRated;
-  if (!active || unrated / active < 0.2) return null;
-  return { unrated, tone: unrated / active >= 0.8 ? ("amber" as const) : ("green" as const) };
-}
-
 /** What the signed-in person may do here. The platform checks every call again. */
 export function ratingsAccess(user: User | null, previewing: boolean) {
   const may = (key: string) => !previewing && can(user, key);
