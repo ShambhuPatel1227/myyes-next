@@ -1,282 +1,353 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Link } from "@/lib/navigation";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
-import { NOW, type Associate } from "@/api/mock";
-import { money } from "@/domain/myyes";
+import { Link } from "@/lib/navigation";
+import {
+  reasonText,
+  type DashboardWidgets,
+  type Reason,
+  type WidgetData,
+} from "@/domain/client-dashboard";
+import { monthLabel } from "@/domain/client-terms";
 import { widgetDef } from "@/domain/dashboard-layout";
-import { jobNo } from "@/domain/job-orders";
-import { clientOrders } from "@/domain/portal-orders";
-import { EndingsChart, SimpleBar, WorkforceChart, useProgram } from "./charts";
-import { useDemo } from "./context";
-import { useRequisitions, useWorkspace } from "./use-data";
-import { Empty, Section } from "./primitives";
+import { dateLabel, dayLabel, money } from "@/domain/myyes";
+import { EndingsChart, HeadcountChart, SimpleBar } from "./charts";
 import { Kpi, PeopleTable } from "./dashboard-widget-parts";
-import { useLocationView } from "./use-location";
+import { Badge, Empty, Section } from "./primitives";
 
-const DAY = 86400000;
-const days = (iso: string) => Math.floor((Date.parse(NOW) - Date.parse(iso)) / DAY);
+type WidgetKey = Exclude<keyof DashboardWidgets, "forecast" | "nps-score">;
+type Search = Record<string, string>;
+interface Place {
+  /** The chosen location, for links that keep it. */
+  keep: Search;
+  /** The chosen period, for links to pages that have one. */
+  period: Search;
+  /** Whether names open their Headcount page. */
+  headcount: boolean;
+}
 
-/** Every dashboard widget, by id, built from the same session data as the pages they link to. */
-export function useWidgetViews(stats: {
-  active: Associate[];
-  starts: number;
-  endings: number;
-  turnover: string;
-  fills: number;
-}): Record<string, ReactNode> {
-  const data = useWorkspace();
-  const reqs = useRequisitions();
-  const demo = useDemo();
-  const view = useLocationView();
-  const orders = clientOrders(reqs, demo.company, view.names, NOW);
-  const open = orders;
-  const termed = data.associates.filter(
-    (a) => a.status === "Termed" && (!view.names || view.names.includes(a.location)),
-  );
-  const unpaid = data.invoices.filter((i) => i.balance > 0);
-  const tally = (list: string[]) =>
-    Object.entries(
-      list.reduce<Record<string, number>>((m, k) => ({ ...m, [k]: (m[k] ?? 0) + 1 }), {}),
-    ).map(([name, value]) => ({ name, value }));
-  const aging = [
-    ["Current", 0, 0],
-    ["1–30", 1, 30],
-    ["31–60", 31, 60],
-    ["61–90", 61, 90],
-    ["90+", 91, Infinity],
-  ].map(([name, lo, hi]) => ({
-    name: String(name),
-    value: Math.round(
-      unpaid
-        .filter((i) => {
-          const late = i.due === "Unavailable" ? 0 : Math.max(0, days(i.due));
-          return late >= Number(lo) && late <= Number(hi);
-        })
-        .reduce((s, i) => s + i.balance, 0),
-    ),
-  }));
-  const weeks = ["Nov 8", "Nov 15", "Nov 22", "Nov 29", "Dec 6"];
-  const week = (a: Associate) => a.weekly ?? a.hours;
-  const weeklyHours = stats.active.reduce((s, a) => s + week(a), 0);
-  const weeklyCost = stats.active.reduce((s, a) => s + week(a) * a.bill, 0);
-  const tenure = [
-    ["Under 30 days", 0, 29],
-    ["30–90 days", 30, 90],
-    ["3–6 months", 91, 182],
-    ["6–12 months", 183, 365],
-    ["1 year+", 366, Infinity],
-  ].map(([name, lo, hi]) => ({
-    name: String(name),
-    value: stats.active.filter((a) => days(a.start) >= Number(lo) && days(a.start) <= Number(hi))
-      .length,
-  }));
-  const { reasons, endings: endingData } = useProgram();
-  const old = open.filter((o) => o.days >= 30).sort((a, b) => b.days - a.days);
-  const section = (id: string, body: ReactNode, action?: ReactNode) => (
-    <Section title={widgetDef(id)?.title ?? id} action={action}>
-      {body}
-    </Section>
-  );
-  return {
-    "headcount-card": (
-      <Kpi id="headcount-card" value={stats.active.length} note="Active on assignment today" />
-    ),
-    "starts-card": <Kpi id="starts-card" value={stats.starts} note="Starts in this period" />,
-    "terms-card": <Kpi id="terms-card" value={stats.endings} note="Endings in this period" />,
-    "turnover-card": <Kpi id="turnover-card" value={stats.turnover} note="Excludes conversions" />,
-    "orders-card": (
-      <Kpi id="orders-card" value={open.length} note={`${old.length} open 30+ days`} />
-    ),
-    "ttf-card": <Kpi id="ttf-card" value={stats.fills} note="Positions filled this period" />,
-    "ar-card": (
-      <Kpi
-        id="ar-card"
-        value={money(unpaid.reduce((s, i) => s + i.balance, 0))}
-        note={`${unpaid.length} unpaid invoices`}
+const more = (to: string, search: Search, label: string) => (
+  <Link className="text-link" to={to} search={search}>
+    {label} <ArrowUpRight size={14} />
+  </Link>
+);
+const WHOLE = { allowDecimals: false };
+const DOLLARS = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  notation: "compact",
+});
+const Note = ({ children }: { children: ReactNode }) => <p className="widget-note">{children}</p>;
+const LEVEL = {
+  watch: ["14+ days", "neutral"],
+  late: ["30+ days", "amber"],
+  critical: ["60+ days", "rose"],
+} as const;
+const COVERAGE = { good: "green", fair: "amber", low: "rose" } as const;
+
+/** How each widget shows its numbers, and the link in its heading. Cards have no frame. */
+const BODIES: {
+  [K in WidgetKey]: (data: WidgetData<K>, place: Place) => ReactNode;
+} = {
+  "headcount-card": (d) => (
+    <Kpi id="headcount-card" value={d.value} note="On assignment now, whatever the period" />
+  ),
+  "starts-card": (d) => <Kpi id="starts-card" value={d.value} note="New starts in this period" />,
+  "terms-card": (d) => <Kpi id="terms-card" value={d.value} note="Endings in this period" />,
+  "turnover-card": (d) => (
+    <Kpi
+      id="turnover-card"
+      value={d.value === null ? "N/A" : `${d.value.toFixed(1)}%`}
+      note="In this period, without conversions"
+    />
+  ),
+  "orders-card": (d) => (
+    <Kpi id="orders-card" value={d.value} note={`${d.stale} open 30+ days and not filled`} />
+  ),
+  "ttf-card": (d) => (
+    <Kpi
+      id="ttf-card"
+      value={d.value}
+      note={`On ${d.orders} ${d.orders === 1 ? "order" : "orders"} in this period`}
+    />
+  ),
+  "ar-card": (d) => (
+    <Kpi
+      id="ar-card"
+      value={money(d.value)}
+      note={`${d.unpaid} unpaid, ${d.pastDue} past due · ${dateLabel(d.asOf)}`}
+    />
+  ),
+  "ar-aging": ({ aging, asOf }) => (
+    <>
+      <SimpleBar
+        data={[
+          { name: "Current", value: Math.round(aging.current) },
+          { name: "1–30", value: Math.round(aging.days1to30) },
+          { name: "31–60", value: Math.round(aging.days31to60) },
+          { name: "61–90", value: Math.round(aging.days61to90) },
+          { name: "90+", value: Math.round(aging.days90plus) },
+          ...(aging.unknownDue ? [{ name: "No date", value: Math.round(aging.unknownDue) }] : []),
+        ]}
+        color="var(--chart-sage)"
+        axis={{ tickFormatter: (n) => DOLLARS.format(n) }}
       />
-    ),
-    "headcount-trend": section("headcount-trend", <WorkforceChart />),
-    "terms-by-month": section(
-      "terms-by-month",
-      <>
-        <EndingsChart />
-        <div className="chart-legend">
-          <span>
-            <i className="legend-green" />
-            Voluntary
-          </span>
-          <span>
-            <i className="legend-sage" />
-            Involuntary
-          </span>
-          <span>
-            <i className="legend-pale" />
-            Complete
-          </span>
-          <span>
-            <i className="legend-lime" />
-            Converted
-          </span>
-        </div>
-      </>,
-    ),
-    "terms-by-reason": section(
-      "terms-by-reason",
+      <Note>
+        Unpaid dollars by days past due, as of {dateLabel(asOf)}.
+        {aging.credits < 0 && ` Credits of ${money(-aging.credits)} are not included.`}
+      </Note>
+    </>
+  ),
+  "headcount-trend": ({ weeks }) => (
+    <>
+      <HeadcountChart rows={weeks.map((w) => ({ name: dayLabel(w.day), value: w.count }))} />
+      <Note>Active associates each Saturday, the last {weeks.length} weeks.</Note>
+    </>
+  ),
+  "terms-by-month": ({ months }) => (
+    <>
+      <EndingsChart
+        data={months.map(({ month, partial, types }) => ({
+          name: `${monthLabel(month).replace(/ \d+$/, "")}${partial ? "*" : ""}`,
+          ...types,
+        }))}
+      />
+      <Note>The last 12 months, whatever the period. *This month so far.</Note>
+    </>
+  ),
+  "terms-by-reason": ({ total, reasons }, { keep, period }) =>
+    total === 0 ? (
+      <Empty text="No assignments ended in this period." hint="" />
+    ) : (
       <>
         <div className="reason-list">
-          {reasons.map(([name, value, percent]) => (
-            <div className="reason" key={name}>
-              <div>
-                <span>{name}</span>
-                <strong>
-                  {value}
-                  <small>{percent}%</small>
-                </strong>
+          {reasons.slice(0, 6).map(({ reason, count }) => {
+            const percent = Math.round((count / total) * 100);
+            return (
+              <div className="reason" key={reason}>
+                <div>
+                  <span>{reason}</span>
+                  <strong>
+                    {count}
+                    <small>{percent}%</small>
+                  </strong>
+                </div>
+                <div className="reason-track">
+                  <i style={{ width: `${percent}%` }} />
+                </div>
               </div>
-              <div className="reason-track">
-                <i style={{ width: `${percent}%` }} />
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
-        <Link className="panel-bottom-link" to="/portal/terms">
-          View all associate endings <ArrowRight size={14} />
+        <Link className="panel-bottom-link" to="/portal/terms" search={{ ...period, ...keep }}>
+          {reasons.length > 6 ? `View all ${reasons.length} reasons` : "View all associate endings"}{" "}
+          <ArrowRight size={14} />
         </Link>
-      </>,
+      </>
     ),
-    "shifts-breakdown": section(
-      "shifts-breakdown",
-      <SimpleBar data={tally(stats.active.map((a) => a.shift))} />,
-    ),
-    "ttf-trend": section(
-      "ttf-trend",
-      <SimpleBar
-        data={weeks.map((name, i) => ({
-          name,
-          value: Math.max(0, stats.fills - 4 + ((i * 3) % 7)),
-        }))}
-      />,
-    ),
-    "ar-aging": section("ar-aging", <SimpleBar data={aging} color="var(--chart-sage)" />),
-    "hours-by-dept": section(
-      "hours-by-dept",
-      <SimpleBar
-        data={Object.entries(
-          stats.active.reduce<Record<string, number>>(
-            (m, a) => ({ ...m, [a.department]: (m[a.department] ?? 0) + week(a) }),
-            {},
-          ),
-        ).map(([name, value]) => ({ name, value }))}
-      />,
-    ),
-    "tenure-dist": section("tenure-dist", <SimpleBar data={tenure} />),
-    "weekly-cost-hrs": section(
-      "weekly-cost-hrs",
+  "conversion-tracker": ({ months }) => {
+    const converted = months.reduce((sum, m) => sum + m.converted, 0);
+    const endings = months.reduce((sum, m) => sum + m.endings, 0);
+    return (
       <>
         <SimpleBar
-          data={weeks.map((name, i) => ({
-            name,
-            value: Math.round(weeklyCost * (0.92 + ((i * 5) % 9) / 100)),
+          axis={WHOLE}
+          data={months.map((m) => ({
+            name: monthLabel(m.month).replace(/ \d+$/, ""),
+            value: m.converted,
           }))}
         />
-        <p className="widget-note">
-          About {weeklyHours.toLocaleString("en-US")} hours a week at the current headcount.
-        </p>
-      </>,
+        <Note>
+          {endings
+            ? `${converted} of ${endings} endings in 12 months were conversions to your payroll (${((converted / endings) * 100).toFixed(1)}%).`
+            : "No endings in the last 12 months."}
+        </Note>
+      </>
+    );
+  },
+  "shifts-breakdown": ({ shifts }) =>
+    shifts.length ? (
+      <SimpleBar axis={WHOLE} data={shifts.map((s) => ({ name: s.shift, value: s.count }))} />
+    ) : (
+      <Empty text="No active associates in this view." hint="" />
     ),
-    "recent-starts": section(
-      "recent-starts",
-      <PeopleTable
-        rows={stats.active.filter((a) => a.start.startsWith("2026-12")).slice(0, 5)}
-        dateOf={(a) => a.start}
-      />,
-      <Link className="text-link" to="/portal/headcount">
-        View headcount <ArrowUpRight size={14} />
-      </Link>,
+  "tenure-dist": ({ buckets, undated }) => (
+    <>
+      <SimpleBar axis={WHOLE} data={buckets.map((b) => ({ name: b.name, value: b.count }))} />
+      {undated > 0 && <Note>{undated} without a start date are not included.</Note>}
+    </>
+  ),
+  "ttf-trend": ({ weeks }) =>
+    weeks.length ? (
+      <SimpleBar
+        axis={WHOLE}
+        data={weeks.map((w) => ({ name: dayLabel(w.weekStart), value: w.fills }))}
+      />
+    ) : (
+      <Empty text="No fills in the last 12 weeks." hint="" />
     ),
-    "recent-terms": section(
-      "recent-terms",
-      <PeopleTable rows={termed.slice(0, 5)} dateOf={(a) => a.start} />,
-      <Link className="text-link" to="/portal/terms">
-        View endings <ArrowUpRight size={14} />
-      </Link>,
+  "hours-by-dept": ({ departments, from, to }) =>
+    from && to ? (
+      <>
+        <SimpleBar data={departments.map((d) => ({ name: d.department, value: d.hours }))} />
+        <Note>
+          Billed hours, {dateLabel(from)} – {dateLabel(to)}.
+        </Note>
+      </>
+    ) : (
+      <Empty text="No billed hours have arrived yet." hint="" />
     ),
-    "open-orders-list": section(
-      "open-orders-list",
-      open.length ? (
-        <div className="widget-rows">
-          {open.slice(0, 5).map((o) => (
-            <Link key={o.id} to="/portal/orders/$id" params={{ id: jobNo(o.id) }}>
-              <span>
-                <strong>{o.title}</strong>
-                <small>
-                  {o.location} · {o.filled}/{o.positions} filled
-                </small>
-              </span>
-              <small>
-                {o.days} {o.days === 1 ? "day" : "days"}
-              </small>
-            </Link>
-          ))}
-        </div>
+  "weekly-cost-hrs": ({ weeks }) => (
+    <>
+      {weeks.length ? (
+        <SimpleBar
+          data={weeks.map((w) => ({
+            name: `${dayLabel(w.weekStart)}${w.partial ? "*" : ""}`,
+            value: w.hours,
+          }))}
+        />
       ) : (
-        <Empty text="No open orders." hint="" />
-      ),
-      <Link className="text-link" to="/portal/orders">
-        View all orders <ArrowUpRight size={14} />
-      </Link>,
-    ),
-    "conversion-tracker": section(
-      "conversion-tracker",
-      <SimpleBar data={endingData.map((e) => ({ name: e.name, value: e.converted }))} />,
-    ),
-    "shift-coverage": section(
-      "shift-coverage",
+        <Empty text="No billed hours have arrived yet." hint="" />
+      )}
+      <Note>
+        Billed hours per week. Weekly cost is not available yet; your invoices have the billed
+        amounts.{weeks.some((w) => w.partial) && " *Week not complete."}
+      </Note>
+    </>
+  ),
+  "recent-starts": ({ items }, { headcount, keep }) => (
+    <PeopleTable
+      rows={items}
+      dateName="Started"
+      opens={headcount ? (p) => ({ associate: String(p.id), ...keep }) : undefined}
+    />
+  ),
+  "recent-terms": ({ items }) => <PeopleTable rows={items} dateName="Ended" />,
+  "open-orders-list": ({ items, total }, { keep }) =>
+    items.length ? (
       <div className="widget-rows">
-        {Object.entries(
-          open.reduce<Record<string, { need: number; filled: number }>>((m, o) => {
-            const k = o.shift || "Unassigned";
-            const cur = m[k] ?? { need: 0, filled: 0 };
-            return { ...m, [k]: { need: cur.need + o.positions, filled: cur.filled + o.filled } };
-          }, {}),
-        ).map(([shift, c]) => (
-          <div key={shift}>
+        {items.map((o) => (
+          <Link key={o.key} to="/portal/orders/$id" params={{ id: o.key }} search={keep}>
             <span>
-              <strong>{shift}</strong>
+              <strong>{o.title}</strong>
               <small>
-                {c.filled} of {c.need} positions filled
+                {[
+                  o.key,
+                  o.site?.name,
+                  o.jobNumber === null ? "No job order yet" : `${o.filled}/${o.requested} filled`,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </small>
             </span>
-            <small>{c.need ? Math.round((c.filled / c.need) * 100) : 0}%</small>
+            <small>
+              {o.daysOpen} {o.daysOpen === 1 ? "day" : "days"}
+            </small>
+          </Link>
+        ))}
+        {total > items.length && (
+          <small>
+            The {items.length} oldest of {total} are shown.
+          </small>
+        )}
+      </div>
+    ) : (
+      <Empty text="No open orders." hint="" />
+    ),
+  "shift-coverage": ({ shifts }) =>
+    shifts.length ? (
+      <div className="widget-rows">
+        {shifts.map((s) => (
+          <div key={s.shift}>
+            <span>
+              <strong>{s.shift}</strong>
+              <small>
+                {s.filled} of {s.requested} positions filled
+                {s.gap > 0 && `, ${s.gap} to go`}
+              </small>
+            </span>
+            <Badge tone={COVERAGE[s.level]}>{Math.round(s.percent)}%</Badge>
           </div>
         ))}
-      </div>,
+      </div>
+    ) : (
+      <Empty text="No job orders in this view." hint="" />
     ),
-    "order-expirations": section(
-      "order-expirations",
-      old.length ? (
-        <div className="widget-rows">
-          {old.slice(0, 4).map((o) => (
-            <Link key={o.id} to="/portal/orders/$id" params={{ id: jobNo(o.id) }}>
-              <span>
-                <strong>{o.title}</strong>
-                <small>Open {o.days} days</small>
-              </span>
-              <ArrowUpRight size={14} />
-            </Link>
-          ))}
-        </div>
-      ) : (
-        <Empty text="No orders open 30 days or more." />
-      ),
+  "order-expirations": ({ items, total }, { keep }) =>
+    items.length ? (
+      <div className="widget-rows">
+        {items.map((o) => (
+          <Link key={o.key} to="/portal/orders/$id" params={{ id: o.key }} search={keep}>
+            <span>
+              <strong>{o.title}</strong>
+              <small>
+                {[o.key, o.site, `${o.open} still open`, `${o.daysOpen} days`]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </small>
+            </span>
+            <Badge tone={LEVEL[o.level][1]}>{LEVEL[o.level][0]}</Badge>
+          </Link>
+        ))}
+        {total > items.length && <small>And {total - items.length} more.</small>}
+      </div>
+    ) : (
+      <Empty text="No unfilled order has been open 14 days or more." hint="" />
     ),
-    "nps-score": section(
-      "nps-score",
-      <div className="nps-score">
-        52<small>Combined NPS</small>
-      </div>,
-    ),
+};
+
+const LINKS: Partial<Record<WidgetKey, (place: Place) => ReactNode>> = {
+  "recent-starts": ({ keep, headcount }) =>
+    headcount && more("/portal/headcount", keep, "View headcount"),
+  "recent-terms": ({ keep }) => more("/portal/terms", keep, "View endings"),
+  "open-orders-list": ({ keep }) => more("/portal/orders", keep, "View all orders"),
+  "order-expirations": ({ keep }) =>
+    more("/portal/orders", { sort: "daysOpen:desc", ...keep }, "View by age"),
+  "conversion-tracker": ({ keep }) => more("/portal/terms", keep, "View endings"),
+  "ttf-trend": ({ keep }) => more("/portal/ttf", keep, "View fill activity"),
+  "ar-aging": () => more("/portal/invoices", {}, "View invoices"),
+};
+
+export const Unavailable = ({ why }: { why: Reason }) => (
+  <Empty text="Not available" hint={reasonText(why)} />
+);
+
+/**
+ * The widgets by id. Each shows its own loading or unavailable state, so one that fails never hides
+ * the others.
+ */
+export function widgetViews(
+  ids: string[],
+  widgets: DashboardWidgets | undefined,
+  place: Place,
+  problem: string | null,
+): Record<string, ReactNode> {
+  const view = (id: string) => {
+    const def = widgetDef(id);
+    if (!def) return null;
+    const entry = widgets?.[id as keyof DashboardWidgets];
+    const framed = (body: ReactNode, action?: ReactNode) => (
+      <Section title={def.title} action={action}>
+        {body}
+      </Section>
+    );
+    if (!entry) {
+      return framed(
+        problem ? (
+          <Empty text="Not available" hint={problem} />
+        ) : (
+          <div className="loading-skeleton" role="status" aria-label={`Loading ${def.title}`} />
+        ),
+      );
+    }
+    if (entry.status !== "ok") return framed(<Unavailable why={entry.reason} />);
+    // The platform answered this id, so its data belongs to this body.
+    const body = (BODIES[id as WidgetKey] as (data: unknown, place: Place) => ReactNode)(
+      entry.data,
+      place,
+    );
+    return def.category === "KPI cards" ? body : framed(body, LINKS[id as WidgetKey]?.(place));
   };
+  return Object.fromEntries(ids.map((id) => [id, view(id)]));
 }

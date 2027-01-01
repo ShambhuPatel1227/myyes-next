@@ -10606,6 +10606,18 @@ table[aria-label="Recent order submissions"] .table-actions .action {
 .active-stage {
   font-size: var(--fs-sm);
 }
+.active-stage.active-waiting {
+  text-align: left;
+}
+.active-detail {
+  display: block;
+  margin-top: 4px;
+  font-size: var(--fs-xs);
+  color: var(--muted-foreground);
+}
+.location-data {
+  margin: -12px 0 25px;
+}
 @media (max-width: 1024px) {
   .tracker-columns {
     grid-template-columns: minmax(0, 1fr);

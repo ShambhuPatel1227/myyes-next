@@ -24,8 +24,9 @@ export default function CustomGrid({
   return (
     <Grid
       className="custom-grid"
-      breakpoints={{ lg: 1100, md: 750, sm: 500, xs: 0 }}
-      cols={{ lg: 12, md: 12, sm: 1, xs: 1 }}
+      // One 12-column layout: a second one would take the changes, and only "lg" is saved.
+      breakpoints={{ lg: 750, sm: 500, xs: 0 }}
+      cols={{ lg: 12, sm: 1, xs: 1 }}
       rowHeight={ROW_HEIGHT}
       margin={[18, 18]}
       containerPadding={[0, 0]}

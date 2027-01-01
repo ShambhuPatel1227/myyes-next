@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { NOW, seedTickets } from "@/api/mock";
 import { FUTURE_COMP, SITE_A, SITE_B, futureAssociates, futureReqs } from "@/api/future-comp";
 import {
-  activeOrders,
   clientOrderList,
   currentStep,
   daysOpen,
@@ -12,7 +11,6 @@ import {
   orderActivity,
   pipelineStage,
   shortfall,
-  startingShort,
   trackerSteps,
 } from "@/domain/tracker";
 import { clientOrders } from "@/domain/portal-orders";
@@ -119,11 +117,9 @@ describe("order tracker", () => {
     expect(r.value.context).toEqual({ type: "order", order: "48190" });
     expect(orderActivity(o, [r.value], NOW)[0]?.detail).toBe("Who is coming?");
   });
-  it("lists requests awaiting a job order and flags the ones starting short", () => {
+  it("lists requests awaiting a job order and words a shortage", () => {
     const list = clientOrderList(seedTickets, futureReqs, FUTURE_COMP, null);
     expect(list.filter((o) => o.status === "Awaiting job order")).toHaveLength(1);
-    expect(activeOrders(list)[0]?.open).toBeGreaterThan(0);
-    expect(startingShort(list, NOW).map((o) => o.key)).toEqual(["JO-48190"]);
     expect(shortfall(get("JO-48190"), NOW)).toBe("JO-48190 still needs 2 packers for Monday");
     const b = clientOrderList(seedTickets, futureReqs, FUTURE_COMP, [SITE_B]);
     expect(b.every((o) => o.site === SITE_B)).toBe(true);

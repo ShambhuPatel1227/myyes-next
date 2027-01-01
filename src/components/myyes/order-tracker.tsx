@@ -60,30 +60,6 @@ const weekday = (d: string) =>
     new Date(`${d.slice(0, 10)}T12:00:00Z`),
   );
 
-const STATUS: Record<ClientStatus, [typeof CircleDot, string]> = {
-  Open: [CircleDot, "green"],
-  Pending: [Hourglass, "amber"],
-  "On Hold": [CirclePause, "amber"],
-  Closed: [CircleCheck, "neutral"],
-  Canceled: [Ban, "neutral"],
-  "Customer Filled": [CircleCheck, "neutral"],
-  "Awaiting job order": [Hourglass, "amber"],
-  "Waiting for approval": [Hourglass, "amber"],
-  Declined: [Ban, "rose"],
-  Cancelled: [Ban, "neutral"],
-};
-export function JobStatusChip({ status }: { status: ClientStatus }) {
-  const [Icon, tone] = STATUS[status];
-  return (
-    <Badge tone={tone}>
-      <span className="chip-icon">
-        <Icon size={12} aria-hidden="true" />
-        {status}
-      </span>
-    </Badge>
-  );
-}
-
 export function FilledBar({ o }: { o: Pick<ClientOrder, "filled" | "requested"> }) {
   return (
     <span className="fill-bar">
@@ -620,54 +596,6 @@ function NextShift({ id, open }: { id: string; open: number }) {
           </>
         )}
       </Loaded>
-    </section>
-  );
-}
-
-/** The dashboard list: what each order is waiting on, with a link to its page. */
-export function ActiveOrders({
-  orders,
-  location,
-}: {
-  orders: ClientOrder[];
-  location: string | null;
-}) {
-  const search = location ? { location } : {};
-  const shown = orders.slice(0, 6);
-  return (
-    <section className="panel active-orders" aria-label="Active orders">
-      <header>
-        <h2>Active orders</h2>
-        <Link className="text-link" to="/portal/orders" search={search}>
-          {orders.length > shown.length ? `View all ${orders.length}` : "Open Orders"}
-        </Link>
-      </header>
-      <ul>
-        {shown.map((o) => (
-          <li key={o.key}>
-            <Link to="/portal/orders/$id" params={{ id: o.key }} search={search}>
-              <span className="active-title">
-                <strong>{o.title}</strong>
-                <small>
-                  {o.key} · {o.site}
-                </small>
-              </span>
-              <JobStatusChip status={o.status} />
-              <FilledBar o={o} />
-              <span className="active-stage">
-                {currentStep(o, NOW)}
-                <small>
-                  {!o.start
-                    ? "No start date"
-                    : o.start < NOW.slice(0, 10)
-                      ? `Started ${dateLabel(o.start)}`
-                      : `Starts ${dateLabel(o.start)}`}
-                </small>
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
     </section>
   );
 }

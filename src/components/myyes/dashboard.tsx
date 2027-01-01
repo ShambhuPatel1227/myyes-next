@@ -1,20 +1,12 @@
 "use client";
 
-import { useState, lazy, Suspense } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useState, lazy, Suspense, type Dispatch, type SetStateAction } from "react";
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { ClientOnly, Link, useNavigate, useSearch } from "@/lib/navigation";
 import {
-  Users,
-  UserRoundPlus,
-  UserRoundMinus,
-  Repeat2,
-  BriefcaseBusiness,
-  CheckCheck,
   SlidersHorizontal,
   Download,
   ArrowRight,
-  MapPin,
-  ChevronDown,
   TriangleAlert,
   Plus,
   GripVertical,
@@ -24,401 +16,491 @@ import {
   CalendarDays,
   X,
 } from "lucide-react";
-import { NOW } from "@/api/mock";
-import { summaryOptions } from "@/api/ratings";
-import { requestListOptions } from "@/api/requests";
-import { can, sessionUser, periodRange, trend } from "@/domain/myyes";
 import {
-  DEFAULT_LAYOUT,
+  attentionOptions,
+  dashboardKey,
+  dashboardSummaryOptions,
+  DASHBOARD_REFRESH_MS,
+  fetchReport,
+  layoutOptions,
+  resetLayout,
+  saveLayout,
+  widgetsOptions,
+} from "@/api/dashboard";
+import { requestListOptions } from "@/api/requests";
+import {
+  alertView,
+  changeNote,
+  dashboardAccess,
+  type DashboardAlert,
+  type DashboardKpi,
+  type DashboardSummary,
+  type Freshness,
+  type SavedLayout,
+} from "@/domain/client-dashboard";
+import {
   LAYOUT_TEXT,
+  WIDGETS,
   WIDGET_CATEGORIES,
   addWidget,
-  availableWidgets,
+  customRange,
   exportBlock,
   ordered,
-  projectLayout,
+  periodCode,
   removeWidget,
   type LayoutItem,
 } from "@/domain/dashboard-layout";
-import { unratedReminder } from "@/domain/client-ratings";
-import { NEAR_HOURS, nearLine, watchlist, within } from "@/domain/conversions";
-import { jobNo } from "@/domain/job-orders";
-import { PAGE_ACCESS_KEYS } from "@/domain/settings";
-import { clientOrders } from "@/domain/portal-orders";
-import { activeOrders, clientOrderList, shortfall, startingShort } from "@/domain/tracker";
+import { dateLabel, sessionUser } from "@/domain/myyes";
+import { businessToday } from "@/domain/order-form";
 import { TYPE_LABEL } from "@/domain/request-contract";
-import { ActiveOrders } from "./order-tracker";
-import { useWidgetViews } from "./dashboard-widgets";
-import { exportPDF } from "@/domain/exports";
-import { useDemo } from "./context";
-import { useRequisitions, useWorkspace } from "./use-data";
-import { useLocationView, useSiteScope } from "./use-location";
-import { useProgram } from "./charts";
-import { ForecastSection } from "./extras";
-import { Badge, Button, Banner, Empty, PeriodControl, PeriodLine, Modal } from "./primitives";
-import { useOrderSites } from "./use-orders";
-import { useRequestUser } from "./use-requests";
+import { savePdf } from "@/domain/dashboard-pdf";
 import { toast } from "sonner";
+import { AccessDenied } from "./access-denied";
+import { useDemo } from "./context";
+import { LocationCards } from "./dashboard-locations";
+import { ActiveOrders } from "./dashboard-orders";
+import { widgetViews } from "./dashboard-widgets";
+import { ForecastSection } from "./extras";
+import {
+  Badge,
+  Banner,
+  Button,
+  Empty,
+  Modal,
+  PageHeading,
+  PeriodControl,
+  type BannerStat,
+} from "./primitives";
+import { initials, Loaded, stamp, useOrderSites } from "./use-orders";
+import { useRequestUser } from "./use-requests";
+
 const CustomGrid = lazy(() => import("./custom-grid"));
-function UnratedPill({ unrated, tone }: { unrated: number; tone: "amber" | "green" }) {
-  const { location } = useSearch();
-  return (
-    <Link
-      to="/portal/ratings"
-      search={{ location, status: "unrated" }}
-      className={`attention-pill ${tone}`}
-    >
-      {unrated} {unrated === 1 ? "associate" : "associates"} unrated
-      <ArrowUpRight size={12} />
-    </Link>
-  );
-}
-/** The real number for the chosen location. Nothing is shown until it is known. */
-function UnratedReminder({ email }: { email: string }) {
+
+/** `/portal/dashboard`: the client's numbers from the platform, within the person's role and sites. */
+export function Dashboard() {
+  const demo = useDemo();
   const { location } = useSearch();
   const { query, selected } = useOrderSites();
-  const summary = useQuery({
-    ...summaryOptions(email, selected?.id),
-    enabled: !location || query.isSuccess,
-  });
-  const reminder = summary.data && unratedReminder(summary.data);
-  return reminder ? <UnratedPill {...reminder} /> : null;
+  if (demo.preview || demo.operational)
+    return (
+      <>
+        <PageHeading title="Dashboard" subtitle={`${demo.company} staffing overview`} />
+        <Empty
+          text="The dashboard is only shown to the client's own users, not in a staff preview."
+          hint=""
+        />
+      </>
+    );
+  // Numbers for every site must never stand under the name of a site this person cannot see.
+  if (location && query.isSuccess && !selected) return <AccessDenied kind="location" />;
+  return <ClientDashboard />;
 }
 
-export function Dashboard() {
-  const data = useWorkspace();
-  const reqs = useRequisitions();
+function ClientDashboard() {
   const demo = useDemo();
   const user = sessionUser(demo.client);
+  const access = dashboardAccess(user, false);
   const search = useSearch();
   const navigate = useNavigate();
-  const locationView = useLocationView();
-  const client = demo.db.clients.find((c) => c.name === demo.company);
-  const saved = projectLayout(demo.ui.dashboardLayouts[user.email]).layout;
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState<LayoutItem[]>(saved);
-  const [library, setLibrary] = useState(false);
-  const [confirmReset, setConfirmReset] = useState(false);
-  const [status, setStatus] = useState("");
-  const sees = (page: string) =>
-    (user.platformRole || !client || client.features.includes(page)) &&
-    can(user, page, { preview: demo.preview });
-  const available = availableWidgets(PAGE_ACCESS_KEYS.filter(sees), {
-    singleLocation: Boolean(locationView.selected),
+  const { query: siteQuery, sites, selected, keep } = useOrderSites();
+  // Nothing is asked until the site in the address is one of this person's: without its number the
+  // answer would cover every site.
+  const ready = !search.location || selected !== null;
+  const code = periodCode(search.period);
+  const range = code === "custom" ? customRange(search.start, search.end) : null;
+  const dated = code !== "custom" || range !== null;
+  const period = { period: code, ...(range ?? {}) };
+  const filter = { ...period, siteId: selected?.id };
+  const enabled = ready && dated;
+  const summary = useQuery({ ...dashboardSummaryOptions(user, filter), enabled });
+  const data = summary.data;
+  const layout = useQuery(layoutOptions(user));
+  // Kept here only, so a refresh never replaces changes that are not saved yet.
+  const [draft, setDraft] = useState<LayoutItem[] | null>(null);
+  const exportBlocked = exportBlock({ preview: false, allowed: access.export });
+  const download = useMutation({
+    mutationFn: async () => savePdf(await fetchReport(filter)),
+    onSuccess: () => toast.success("Dashboard exported"),
+    onError: (error) => toast.error(error.message),
   });
-  const allowed = new Set(available.map((w) => w.id));
-  const filtered = data.associates.filter(
-    (a) =>
-      a.status === "Active" &&
-      (demo.company !== "Bluebird Home Goods" || Number(a.id.slice(2)) < 104269) &&
-      (!locationView.names || locationView.names.includes(a.location)),
-  );
-  const range = periodRange(search.period, search.start, search.end);
-  const starts = filtered.filter(
-    (a) => new Date(a.start) >= range.start && new Date(a.start) <= range.end,
-  ).length;
-  // Same rows as the Orders page's "Total open orders".
-  const openOrders = clientOrders(reqs, demo.company, locationView.names, NOW);
-  const program = useProgram();
-  const partner =
-    demo.db.staff.find(
-      (s) =>
-        s.email === demo.db.assignments.find((a) => a.client === client?.id && a.primary)?.staff,
-    )?.name ?? null;
-  const stats = [
-    {
-      title: "Active associates",
-      value: filtered.length,
-      trend: program.period.headcount,
-      icon: <Users size={16} />,
-    },
-    {
-      title: "Associate starts",
-      value: starts,
-      trend: trend(starts, program.period.priorStarts),
-      icon: <UserRoundPlus size={16} />,
-    },
-    {
-      title: "Associate endings",
-      value: program.period.endings,
-      trend: program.period.endingsNote,
-      icon: <UserRoundMinus size={16} />,
-    },
-    {
-      title: "Turnover",
-      value: program.period.turnover,
-      trend: program.period.turnoverNote,
-      icon: <Repeat2 size={16} />,
-    },
-    {
-      title: "Open orders",
-      value: openOrders.length,
-      trend: `${openOrders.filter((o) => o.days <= 7).length} opened in the last 7 days`,
-      icon: <BriefcaseBusiness size={16} />,
-    },
-    {
-      title: "Fills this period",
-      value: program.period.fills,
-      trend: program.period.fillsNote,
-      icon: <CheckCheck size={16} />,
-    },
-  ];
-  const views = useWidgetViews({
-    active: filtered,
-    starts,
-    endings: program.period.endings,
-    turnover: program.period.turnover,
-    fills: program.period.fills,
-  });
-  const exportBlocked = exportBlock({
-    preview: demo.preview,
-    allowed: can(user, "dashboard-export", { preview: demo.preview }),
-  });
-  const { email, access } = useRequestUser();
-  const live = { enabled: access.view, refetchInterval: 60_000 };
-  const toAnswer = useQuery({ ...requestListOptions(email, { view: "needs_reply" }), ...live });
-  const latest = useQuery({ ...requestListOptions(email, {}), ...live });
-  const waiting = toAnswer.data?.total ?? 0;
-  const requestList = ((waiting ? toAnswer : latest).data?.items ?? []).slice(0, 4);
-  const seesOrders = sees("orders");
-  const followed = seesOrders
-    ? clientOrderList(demo.tickets, reqs, demo.company, locationView.names)
-    : [];
-  const short = startingShort(followed, NOW).slice(0, 3);
-  const near = sees("conversions")
-    ? within(watchlist(filtered, demo.tickets, NOW), NEAR_HOURS).length
-    : 0;
-  const elsewhere =
-    locationView.mode === "one" && seesOrders
-      ? demo.db.reqs.find(
-          (r) =>
-            r.client === demo.company && !locationView.allowed.some((l) => l.name === r.location),
-        )
-      : undefined;
-  const oldOrders = openOrders.filter((o) => o.status === "Open" && o.days >= 30).length;
-  const sites = locationView.allowed;
-  const startEditing = () => {
-    setDraft(saved);
-    setStatus("");
-    setEditing(true);
-  };
-  const stopEditing = () => {
-    setEditing(false);
-    setLibrary(false);
-  };
-  const save = () => {
-    demo.setUi((u) => ({
-      ...u,
-      dashboardLayouts: { ...u.dashboardLayouts, [user.email]: JSON.stringify(draft) },
-    }));
-    demo.log("client", "dashboard.layout.save", user.email, { widgets: String(draft.length) });
-    stopEditing();
-    setStatus(LAYOUT_TEXT.saved);
-  };
-  const reset = () => {
-    demo.setUi((u) => {
-      const { [user.email]: _dropped, ...rest } = u.dashboardLayouts;
-      return { ...u, dashboardLayouts: rest };
-    });
-    demo.log("client", "dashboard.layout.reset", user.email);
-    setDraft(DEFAULT_LAYOUT);
-    setConfirmReset(false);
-    stopEditing();
-    setStatus(LAYOUT_TEXT.reset);
-  };
-  const shown = ordered(saved).filter((l) => allowed.has(l.id) && views[l.id]);
   return (
     <>
       <Banner
         title="Dashboard"
         subtitle={`${demo.company} staffing overview`}
         meta={
-          <>
-            <span>
-              <CalendarDays size={14} />
-              <PeriodLine />
-            </span>
-            <span className="last-updated">
-              <i />
-              Updated today, 8:42 AM MT
-            </span>
-          </>
+          data && (
+            <>
+              <span>
+                <CalendarDays size={14} />
+                {dateLabel(data.period.start)} – {dateLabel(data.period.end)}
+                {data.period.partial && " (partial)"} · Mountain Time
+              </span>
+              <Updated freshness={data.freshness} />
+            </>
+          )
         }
         actions={
           <>
-            <PeriodControl />
+            <PeriodControl earliest={data?.availableFrom} latest={data?.today} />
             <Button
               id="dashboard-export"
-              disabled={Boolean(exportBlocked)}
+              disabled={Boolean(exportBlocked) || !enabled}
+              busy={download.isPending}
               title={exportBlocked ?? undefined}
-              onClick={() => exportPDF(demo.company, stats)}
+              onClick={() => download.mutate()}
             >
               <Download size={15} />
-              Export PDF
+              {download.isPending ? "Exporting…" : "Export PDF"}
             </Button>
-            {!demo.preview && !editing && (
-              <Button onClick={startEditing}>
+            {!draft && (
+              <Button disabled={!layout.data} onClick={() => setDraft(layout.data?.layout ?? [])}>
                 <SlidersHorizontal size={15} />
                 Customize
               </Button>
             )}
           </>
         }
-        stats={stats.map((s) => ({ label: s.title, value: s.value, note: s.trend }))}
+        stats={bannerStats(data, access, { to: navigate, keep, period })}
       />
       <div className="snapshot-note">
         <Info size={12} />
         <span>
-          {search.location ? `${search.location} only. ` : "Company-wide. "}Current snapshots as of
-          Dec 10, 2026. Turnover excludes conversions and uses average daily active associates.
+          {selected ? `${selected.name} only. ` : sites.length > 1 ? "All your locations. " : ""}
+          Active associates and open orders are shown as of now. Turnover excludes conversions and
+          uses average daily active associates.
+          {data?.shifts && data.shifts.length > 0 && (
+            <> By shift: {data.shifts.map((s) => `${s.shift} ${s.count}`).join(", ")}.</>
+          )}
           {exportBlocked && <b className="export-note"> {exportBlocked}</b>}
         </span>
       </div>
-      {access.view && requestList.length > 0 && (
-        <div className="reply-strip">
-          <div className="reply-intro">
-            <span className="reply-icon">
-              <MessagesIcon />
-            </span>
-            <div>
-              <strong>
-                {waiting ? (
-                  <>
-                    Needs your reply <b>{waiting}</b>
-                  </>
-                ) : (
-                  "Recent requests"
-                )}
-              </strong>
-              <p>{waiting ? "Keep your requests moving." : "Your latest requests."}</p>
-            </div>
-          </div>
-          <div className="reply-tickets">
-            {requestList.map((r) => (
-              <Link
-                key={r.key}
-                to="/portal/requests"
-                search={{ ticket: r.key, ...(waiting ? { tab: "conversation" } : {}) }}
-              >
-                <span>
-                  <small>
-                    {r.key} · {TYPE_LABEL[r.type]}
-                  </small>
-                  <strong>{r.subject}</strong>
-                </span>
-                <ArrowUpRight size={16} />
-              </Link>
-            ))}
-          </div>
-          <Link to="/portal/requests" className="text-link">
-            View all requests <ArrowRight size={15} />
-          </Link>
-        </div>
-      )}
+      {!dated && <Empty text="Choose both dates to see the numbers between them." hint="" />}
+      {siteQuery.error && <Loaded query={siteQuery}>{() => null}</Loaded>}
+      {summary.error && <Loaded query={summary}>{() => null}</Loaded>}
+      {data && <SyncWarning freshness={data.freshness} />}
+      <ReplyStrip />
       {sites.length > 1 && (
-        <>
-          <div className="section-label">
-            <h2>Staffing by location</h2>
-            <span>Current assignment snapshot</span>
-          </div>
-          <div className="location-cards">
-            {sites.map((site) => {
-              const count = data.associates.filter(
-                (a) => a.status === "Active" && a.location === site.name,
-              ).length;
-              return (
-                <button
-                  key={site.id}
-                  className={`location-card ${search.location === site.name ? "selected" : ""}`}
-                  onClick={() =>
-                    navigate({ to: ".", search: (prev) => ({ ...prev, location: site.name }) })
-                  }
-                >
-                  <span className="site-icon">
-                    <BuildingIcon />
-                  </span>
-                  <div className="site-label">
-                    <strong>{site.name}</strong>
-                    <span>
-                      {site.code} · {site.city}
-                    </span>
-                  </div>
-                  <div className="site-count">
-                    <strong>{count}</strong>
-                    <span>associates</span>
-                  </div>
-                  <div className="site-assignment">
-                    <strong>{openOrders.filter((o) => o.location === site.name).length}</strong>
-                    <span>open orders</span>
-                  </div>
-                  <ArrowUpRight size={17} />
-                </button>
-              );
-            })}
-          </div>
-        </>
+        <LocationCards user={user} query={period} ready={dated} selected={selected?.name ?? null} />
       )}
-      <div className="attention-row">
-        <strong>
-          <TriangleAlert size={14} />
-          Needs attention
-        </strong>
-        {short.map((o) => (
+      <Attention siteId={selected?.id} ready={ready} keep={keep} />
+      {access.orders && (
+        <ActiveOrders
+          user={user}
+          siteId={selected?.id}
+          ready={ready}
+          today={data?.today ?? businessToday()}
+          keep={keep}
+        />
+      )}
+      <Widgets
+        filter={filter}
+        enabled={enabled}
+        layout={layout}
+        draft={draft}
+        setDraft={setDraft}
+      />
+      <div className="account-manager">
+        <span className="avatar manager-avatar">{initials(data?.accountManager ?? "Y E S")}</span>
+        <div>
+          <strong>
+            {data?.accountManager ? `Your YES partner, ${data.accountManager}` : "Your YES team"}
+          </strong>
+          <p>
+            Have a staffing question? Your {data?.accountManager ? "account manager" : "YES branch"}{" "}
+            is here to help.
+          </p>
+        </div>
+        {access.questions && (
+          <Link to="/portal/questions" className="action">
+            Ask a question
+            <ArrowUpRight size={15} />
+          </Link>
+        )}
+      </div>
+      <p className="data-disclaimer">*These metrics depend on timely and accurate order entry.</p>
+    </>
+  );
+}
+
+/** The last time each source arrived, never the time this page was drawn. */
+function Updated({ freshness: { headcount, orders } }: { freshness: Freshness }) {
+  const parts = [
+    headcount && `Headcount ${headcount.lastUpdated ? stamp(headcount.lastUpdated) : "not yet"}`,
+    orders && `Orders ${orders.lastUpdated ? stamp(orders.lastUpdated) : "not yet"}`,
+  ].filter(Boolean);
+  if (!parts.length) return null;
+  return (
+    <span className="last-updated">
+      <i />
+      Updated: {parts.join(" · ")} MT
+    </span>
+  );
+}
+
+function SyncWarning({ freshness }: { freshness: Freshness }) {
+  const late = [
+    freshness.headcount?.updateFailed && "headcount",
+    freshness.orders?.updateFailed && "orders",
+  ].filter(Boolean);
+  if (!late.length) return null;
+  return (
+    <p className="tracker-notice roster-warning" role="status">
+      <TriangleAlert size={16} aria-hidden="true" />
+      The latest update of {late.join(" and ")} did not finish, so these are the last complete
+      numbers.
+    </p>
+  );
+}
+
+function bannerStats(
+  data: DashboardSummary | undefined,
+  access: ReturnType<typeof dashboardAccess>,
+  go: {
+    to: ReturnType<typeof useNavigate>;
+    keep: { location?: string };
+    period: { period: string; start?: string; end?: string };
+  },
+): BannerStat[] {
+  const open = (to: string, search: Record<string, string> = {}) => ({
+    onClick: () => go.to({ to, search: { ...go.keep, ...search } }),
+  });
+  const failed = (part: string) => data?.unavailable.some((u) => u.part === part);
+  // Without a number, the card is closed to this person, still loading or could not be loaded.
+  const stat = (
+    part: keyof DashboardSummary["kpis"],
+    label: string,
+    shown: (() => Pick<BannerStat, "value" | "note">) | undefined,
+    link: Pick<BannerStat, "onClick">,
+  ): BannerStat[] => {
+    if (!data) return [{ label, value: "—" }];
+    if (shown) return [{ label, ...shown(), ...link }];
+    return failed(part) ? [{ label, value: "—", note: "Could not be loaded" }] : [];
+  };
+  const moved = (kpi: DashboardKpi | undefined, suffix = "") =>
+    kpi &&
+    (() => ({
+      value: kpi.value === null ? "N/A" : `${kpi.value}${suffix}`,
+      note: changeNote(kpi),
+    }));
+  const { headcount, starts, endings, turnover, openOrders, fills } = data?.kpis ?? {};
+  const roster = access.headcount ? open("/portal/headcount") : {};
+  const terms = open("/portal/terms", go.period);
+  return [
+    ...stat("headcount", "Active associates", moved(headcount), roster),
+    ...stat("starts", "Associate starts", moved(starts), roster),
+    ...stat("endings", "Associate endings", moved(endings), terms),
+    ...stat("turnover", "Turnover", moved(turnover, "%"), terms),
+    ...stat(
+      "openOrders",
+      "Open orders",
+      openOrders &&
+        (() => ({
+          value: openOrders.value,
+          note: [
+            openOrders.fillRate !== null && `${Math.round(openOrders.fillRate)}% filled`,
+            `${openOrders.openedLast7Days} opened in the last 7 days`,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        })),
+      open("/portal/orders"),
+    ),
+    ...stat("fills", "Fills this period", moved(fills), open("/portal/ttf", go.period)),
+  ];
+}
+
+function ReplyStrip() {
+  const { email, access } = useRequestUser();
+  const live = { enabled: access.view, refetchInterval: DASHBOARD_REFRESH_MS };
+  const toAnswer = useQuery({ ...requestListOptions(email, { view: "needs_reply" }), ...live });
+  const latest = useQuery({ ...requestListOptions(email, {}), ...live });
+  const waiting = toAnswer.data?.total ?? 0;
+  const list = ((waiting ? toAnswer : latest).data?.items ?? []).slice(0, 4);
+  if (!access.view || list.length === 0) return null;
+  return (
+    <div className="reply-strip">
+      <div className="reply-intro">
+        <span className="reply-icon">
+          <MessagesIcon />
+        </span>
+        <div>
+          <strong>
+            {waiting ? (
+              <>
+                Needs your reply <b>{waiting}</b>
+              </>
+            ) : (
+              "Recent requests"
+            )}
+          </strong>
+          <p>{waiting ? "Keep your requests moving." : "Your latest requests."}</p>
+        </div>
+      </div>
+      <div className="reply-tickets">
+        {list.map((r) => (
           <Link
-            key={o.key}
-            to="/portal/orders/$id"
-            params={{ id: o.key }}
-            className="attention-pill amber"
+            key={r.key}
+            to="/portal/requests"
+            search={{ ticket: r.key, ...(waiting ? { tab: "conversation" } : {}) }}
           >
-            {shortfall(o, NOW)}
-            <ArrowUpRight size={12} />
+            <span>
+              <small>
+                {r.key} · {TYPE_LABEL[r.type]}
+              </small>
+              <strong>{r.subject}</strong>
+            </span>
+            <ArrowUpRight size={16} />
           </Link>
         ))}
-        {near > 0 && (
-          <Link to="/portal/conversions" className="attention-pill amber">
-            {nearLine(near)}
-            <ArrowUpRight size={12} />
-          </Link>
-        )}
-        {sees("terms") && (
-          <Link to="/portal/terms" className="attention-pill rose">
-            {program.period.endings} recent {program.period.endings === 1 ? "ending" : "endings"}
-            <ArrowUpRight size={12} />
-          </Link>
-        )}
-        {seesOrders && oldOrders > 0 && (
-          <Link to="/portal/orders" search={{ sort: "days:desc" }} className="attention-pill amber">
-            {oldOrders} {oldOrders === 1 ? "order" : "orders"} open 30+ days
-            <ArrowUpRight size={12} />
-          </Link>
-        )}
-        {sees("invoices") && (
-          <Link to="/portal/invoices" className="attention-pill rose">
-            6 overdue invoices
-            <ArrowUpRight size={12} />
-          </Link>
-        )}
-        {sees("ratings") &&
-          (demo.preview || demo.operational ? (
-            <UnratedPill unrated={program.unrated} tone="amber" />
-          ) : (
-            <UnratedReminder email={email} />
-          ))}
       </div>
-      {followed.length > 0 && (
-        <ActiveOrders orders={activeOrders(followed)} location={locationView.selected} />
+      <Link to="/portal/requests" className="text-link">
+        View all requests <ArrowRight size={15} />
+      </Link>
+    </div>
+  );
+}
+
+const PARTS: Record<string, string> = {
+  shortages: "order shortages",
+  approvals: "approvals",
+  answers: "order questions",
+  stale: "order ages",
+  conversions: "conversions",
+  endings: "recent endings",
+  invoices: "invoices",
+  ratings: "ratings",
+};
+
+function Attention({
+  siteId,
+  ready,
+  keep,
+}: {
+  siteId: number | undefined;
+  ready: boolean;
+  keep: { location?: string };
+}) {
+  const user = sessionUser(useDemo().client);
+  const query = useQuery({ ...attentionOptions(user, siteId), enabled: ready });
+  const missing = (query.data?.unavailable ?? []).filter((u) => u.reason === "error");
+  return (
+    <div className="attention-row" aria-busy={query.isPending}>
+      <strong>
+        <TriangleAlert size={14} />
+        Needs attention
+      </strong>
+      {query.data?.items.map((a) => (
+        <AlertPill key={pillKey(a)} alert={a} keep={keep} />
+      ))}
+      {query.isPending && <span className="muted">Checking…</span>}
+      {query.error && (
+        <span className="form-error" role="alert">
+          {query.error.message}{" "}
+          <Button small onClick={() => void query.refetch()} disabled={query.isFetching}>
+            Try again
+          </Button>
+        </span>
       )}
-      {elsewhere && (
-        <Link
-          className="text-link demo-hint"
-          to="/portal/orders/$id"
-          params={{ id: jobNo(elsewhere.id) }}
-        >
-          Demo: try opening a {elsewhere.location.split(" – ")[0]} order
-        </Link>
+      {missing.length > 0 && (
+        <span className="muted" role="status">
+          Could not check: {missing.map((u) => PARTS[u.part] ?? u.part).join(", ")}.
+        </span>
       )}
+      {query.data && !query.error && query.data.items.length === 0 && missing.length === 0 && (
+        <span className="muted">Nothing right now.</span>
+      )}
+    </div>
+  );
+}
+const pillKey = (a: DashboardAlert) => (a.kind === "starting_short" ? a.key : a.kind);
+function AlertPill({ alert, keep }: { alert: DashboardAlert; keep: { location?: string } }) {
+  const { text, to, params, search } = alertView(alert);
+  return (
+    <Link
+      to={to}
+      {...(params ? { params } : {})}
+      search={{ ...search, ...keep }}
+      className={`attention-pill ${alert.tone}`}
+    >
+      {text}
+      <ArrowUpRight size={12} />
+    </Link>
+  );
+}
+
+/** The person's own widgets, and the mode in which they arrange them. */
+function Widgets({
+  filter,
+  enabled,
+  layout,
+  draft,
+  setDraft,
+}: {
+  filter: { period: string; start?: string; end?: string; siteId: number | undefined };
+  enabled: boolean;
+  layout: UseQueryResult<SavedLayout, Error>;
+  draft: LayoutItem[] | null;
+  setDraft: Dispatch<SetStateAction<LayoutItem[] | null>>;
+}) {
+  const user = sessionUser(useDemo().client);
+  const access = dashboardAccess(user, false);
+  const { keep } = useOrderSites();
+  const cache = useQueryClient();
+  const [library, setLibrary] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [status, setStatus] = useState("");
+  const editing = draft !== null;
+  const available = WIDGETS.filter((w) => layout.data?.available.includes(w.id));
+  const saved = layout.data?.layout ?? [];
+  // While editing, every widget that can be added is asked for once instead of one by one.
+  const ids = editing ? available.map((w) => w.id) : saved.map((l) => l.id);
+  const widgets = useQuery({
+    ...widgetsOptions(user, filter, [...ids, "forecast"]),
+    enabled: enabled && layout.isSuccess,
+  });
+  const views = widgetViews(
+    ids,
+    widgets.data?.widgets,
+    {
+      keep,
+      period: Object.fromEntries(
+        Object.entries(filter).filter(([name, value]) => name !== "siteId" && value !== undefined),
+      ) as Record<string, string>,
+      headcount: access.headcount,
+    },
+    widgets.error?.message ?? (enabled ? null : "Choose both dates first."),
+  );
+  const stopEditing = () => {
+    setDraft(null);
+    setLibrary(false);
+  };
+  const done = (text: string) => (next: SavedLayout) => {
+    cache.setQueryData(layoutOptions(user).queryKey, next);
+    void cache.invalidateQueries({ queryKey: [...dashboardKey(user), "layout"] });
+    setConfirmReset(false);
+    stopEditing();
+    setStatus(text);
+  };
+  const save = useMutation({
+    mutationFn: saveLayout,
+    onSuccess: done(LAYOUT_TEXT.saved),
+    onError: (error) => setStatus(`${LAYOUT_TEXT.saveFailed} ${error.message}`),
+  });
+  const reset = useMutation({
+    mutationFn: resetLayout,
+    onSuccess: done(LAYOUT_TEXT.reset),
+    onError: (error) => {
+      setConfirmReset(false);
+      setStatus(`${LAYOUT_TEXT.resetFailed} ${error.message}`);
+    },
+  });
+  const shown = ordered(saved);
+  const forecast = widgets.data?.widgets.forecast;
+  return (
+    <>
       <p className="layout-status" role="status" aria-live="polite">
-        {status}
+        {status || (layout.data?.status === "invalid" ? LAYOUT_TEXT.invalid : "")}
       </p>
       {editing && (
         <div className="customize-toolbar">
@@ -430,9 +512,20 @@ export function Dashboard() {
             <Plus size={14} />
             Add widget
           </Button>
-          <Button onClick={() => setConfirmReset(true)}>Reset</Button>
-          <Button onClick={stopEditing}>Cancel</Button>
-          <Button primary onClick={save}>
+          <Button onClick={() => setConfirmReset(true)} disabled={save.isPending}>
+            Reset
+          </Button>
+          <Button onClick={stopEditing} disabled={save.isPending}>
+            Cancel
+          </Button>
+          <Button
+            primary
+            onClick={() => {
+              setStatus("");
+              save.mutate(draft);
+            }}
+            busy={save.isPending}
+          >
             <Check size={14} />
             Save layout
           </Button>
@@ -445,8 +538,8 @@ export function Dashboard() {
               <CustomGrid
                 layout={draft}
                 views={views}
-                onChange={setDraft}
-                onRemove={(id) => setDraft((d) => removeWidget(d, id))}
+                onChange={(next) => setDraft((d) => d && next)}
+                onRemove={(id) => setDraft((d) => d && removeWidget(d, id))}
               />
             </Suspense>
           </ClientOnly>
@@ -505,59 +598,45 @@ export function Dashboard() {
           )}
         </div>
       ) : (
-        <div className="layout-grid">
-          {shown.map((l) => (
-            <div
-              className={`widget widget-${l.id}`}
-              key={l.id}
-              style={{
-                gridColumn: `${l.x + 1} / span ${l.w}`,
-                gridRow: `${l.y + 1} / span ${l.h}`,
-              }}
-            >
-              {views[l.id]}
+        <Loaded query={layout}>
+          {() => (
+            <div className="layout-grid">
+              {shown.map((l) => (
+                <div
+                  className={`widget widget-${l.id}`}
+                  key={l.id}
+                  style={{
+                    gridColumn: `${l.x + 1} / span ${l.w}`,
+                    gridRow: `${l.y + 1} / span ${l.h}`,
+                  }}
+                >
+                  {views[l.id]}
+                </div>
+              ))}
+              {shown.length === 0 && (
+                <Empty
+                  text={
+                    available.length
+                      ? "No widgets on your dashboard. Choose Customize to add some."
+                      : "Your role has no dashboard widgets."
+                  }
+                  hint=""
+                />
+              )}
             </div>
-          ))}
-          {shown.length === 0 && (
-            <Empty text="No widgets on your dashboard. Choose Customize to add some." hint="" />
           )}
-        </div>
+        </Loaded>
       )}
-      <div className="account-manager">
-        <span className="avatar manager-avatar">
-          {(partner ?? "YES")
-            .split(" ")
-            .map((x) => x[0])
-            .join("")}
-        </span>
-        <div>
-          <strong>{partner ? `Your YES partner, ${partner}` : "Your YES team"}</strong>
-          <p>
-            Have a staffing question? Your {partner ? "account manager" : "YES branch"} is here to
-            help.
-          </p>
-        </div>
-        {sees("questions") && (
-          <Link to="/portal/questions" className="action">
-            Ask a question
-            <ArrowUpRight size={15} />
-          </Link>
-        )}
-      </div>
-      <p className="data-disclaimer">
-        *These metrics depend on timely and accurate order entry. Fictional demo data; no live
-        Avionté connection.
-      </p>
       <Modal title="Reset layout" open={confirmReset} onClose={() => setConfirmReset(false)}>
         <p>{LAYOUT_TEXT.confirmReset}</p>
         <div className="form-actions">
           <Button onClick={() => setConfirmReset(false)}>Cancel</Button>
-          <Button primary onClick={reset}>
+          <Button primary onClick={() => reset.mutate()} busy={reset.isPending}>
             Reset
           </Button>
         </div>
       </Modal>
-      {!editing && <ForecastSection />}
+      {!editing && forecast?.status === "ok" && <ForecastSection data={forecast.data} />}
     </>
   );
 }
@@ -573,20 +652,6 @@ function MessagesIcon() {
     >
       <path d="M21 11a8 8 0 0 1-8 8H7l-4 3V7a5 5 0 0 1 5-5h8a5 5 0 0 1 5 5Z" />
       <path d="M7 8h10M7 12h6" />
-    </svg>
-  );
-}
-function BuildingIcon() {
-  return (
-    <svg
-      width="19"
-      height="19"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-    >
-      <path d="M4 21V5l8-3 8 3v16M2 21h20M9 21v-5h6v5M8 7h2m4 0h2M8 11h2m4 0h2" />
     </svg>
   );
 }

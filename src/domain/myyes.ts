@@ -196,6 +196,11 @@ export function dateLabel(date: string | Date) {
     ),
   );
 }
+/** `Dec 6`, for chart axes. */
+export const dayLabel = (day: string) =>
+  new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(
+    new Date(`${day}T00:00:00Z`),
+  );
 export function money(n: number) {
   return new Intl.NumberFormat("en-US", {
     style: "currency",

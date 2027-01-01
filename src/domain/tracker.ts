@@ -338,26 +338,8 @@ export function daysOpen(o: ClientOrder, now: string) {
   return Math.max(0, daysBetween((o.req?.opened ?? o.opened).slice(0, 10), end.slice(0, 10)));
 }
 
-/** The dashboard's Active orders: moving orders first, then on hold, then filled; soonest first. */
-export function activeOrders(orders: ClientOrder[]) {
-  const rank = (o: ClientOrder) =>
-    o.open === 0 || o.status === "Closed" ? 2 : o.status === "On Hold" ? 1 : 0;
-  return [...orders].sort(
-    (a, b) => rank(a) - rank(b) || (a.start || "9999").localeCompare(b.start || "9999"),
-  );
-}
-
-/** Orders that start within a week and still have open positions. */
-export function startingShort(orders: ClientOrder[], now: string) {
-  const today = now.slice(0, 10);
-  return orders.filter((o) => {
-    const days = o.start ? daysBetween(today, o.start) : -1;
-    return Boolean(o.req) && o.status === "Open" && o.open > 0 && days >= 0 && days < 7;
-  });
-}
-
 /** "JO-48190 still needs 2 packers for Monday". */
-export function shortfall(o: ClientOrder, now: string) {
+export function shortfall(o: Pick<ClientOrder, "key" | "title" | "open" | "start">, now: string) {
   const job = o.title.toLowerCase();
   const day =
     o.start === now.slice(0, 10)

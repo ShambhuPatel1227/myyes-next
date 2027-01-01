@@ -12,6 +12,7 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import { programStats } from "@/api/program-stats";
+import { ENDING_TYPES, TYPE_CODES, type EndingType } from "@/domain/client-terms";
 import { useDemo } from "./context";
 import { ChartData } from "./primitives";
 /** Shared chart styling: semantic tokens only, so both themes follow the palette. */
@@ -55,11 +56,21 @@ export const useProgram = () => programStats(useDemo().company);
 
 export function WorkforceChart() {
   const { headcount, axis } = useProgram();
+  return <HeadcountChart rows={headcount} axis={axis} />;
+}
+/** People at work over time. Without an axis, the scale follows the numbers. */
+export function HeadcountChart({
+  rows,
+  axis,
+}: {
+  rows: { name: string; value: number }[];
+  axis?: number[];
+}) {
   return (
     <>
       <div className="chart-wrap">
         <ResponsiveContainer width="100%" height={215}>
-          <AreaChart data={headcount} margin={{ top: 10, right: 12, bottom: 0, left: -24 }}>
+          <AreaChart data={rows} margin={{ top: 10, right: 12, bottom: 0, left: -24 }}>
             <defs>
               <linearGradient id="headcountFill" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="var(--chart-green)" stopOpacity={0.2} />
@@ -69,8 +80,8 @@ export function WorkforceChart() {
             <CartesianGrid {...gridProps} />
             <XAxis dataKey="name" tick={axisTick} axisLine={false} tickLine={false} interval={4} />
             <YAxis
-              domain={[axis[0]!, axis[axis.length - 1]!]}
-              ticks={axis}
+              {...(axis ? { domain: [axis[0]!, axis[axis.length - 1]!], ticks: axis } : {})}
+              allowDecimals={false}
               tick={axisTick}
               axisLine={false}
               tickLine={false}
@@ -88,72 +99,84 @@ export function WorkforceChart() {
           </AreaChart>
         </ResponsiveContainer>
       </div>
-      <ChartData rows={headcount} />
+      <ChartData rows={rows} />
     </>
   );
 }
-export function EndingsChart() {
-  const { endings } = useProgram();
+/** Endings per month, one colour per type as on the Terminations page. */
+export function EndingsChart({
+  data,
+}: {
+  data: ({ name: string } & Record<EndingType, number>)[];
+}) {
   return (
     <>
       <div className="chart-wrap">
         <ResponsiveContainer width="100%" height={215}>
           <BarChart
-            data={endings}
-            barSize={27}
+            data={data}
+            maxBarSize={27}
             margin={{ top: 10, right: 2, bottom: 0, left: -28 }}
           >
             <CartesianGrid {...gridProps} />
             <XAxis dataKey="name" tick={axisTick} axisLine={false} tickLine={false} />
             <YAxis allowDecimals={false} tick={axisTick} axisLine={false} tickLine={false} />
             <Tooltip {...tooltipProps} />
-            <Bar
-              {...chartMotion()}
-              name="Voluntary"
-              dataKey="voluntary"
-              stackId="a"
-              fill="var(--chart-green)"
-            />
-            <Bar
-              {...chartMotion()}
-              name="Involuntary"
-              dataKey="involuntary"
-              stackId="a"
-              fill="var(--chart-sage)"
-            />
-            <Bar
-              {...chartMotion()}
-              name="Assignment complete"
-              dataKey="complete"
-              stackId="a"
-              fill="var(--chart-pale)"
-            />
-            <Bar
-              {...chartMotion()}
-              name="Converted"
-              dataKey="converted"
-              stackId="a"
-              fill="var(--chart-lime)"
-              radius={[3, 3, 0, 0]}
-            />
+            {TYPE_CODES.map((code) => (
+              <Bar
+                key={code}
+                {...chartMotion()}
+                name={ENDING_TYPES[code][0]}
+                dataKey={code}
+                stackId="a"
+                fill={ENDING_TYPES[code][1]}
+              />
+            ))}
           </BarChart>
         </ResponsiveContainer>
       </div>
-      <ChartData
-        rows={endings.map((r) => ({
-          name: r.name,
-          value: r.voluntary + r.involuntary + r.complete + r.converted,
-        }))}
-      />
+      <div className="chart-legend">
+        {TYPE_CODES.map((code) => (
+          <span key={code}>
+            <i style={{ background: ENDING_TYPES[code][1] }} />
+            {ENDING_TYPES[code][0]}
+          </span>
+        ))}
+      </div>
+      <details className="chart-data">
+        <summary>View chart data</summary>
+        <table>
+          <thead>
+            <tr>
+              <th>Month</th>
+              {TYPE_CODES.map((code) => (
+                <th key={code}>{ENDING_TYPES[code][0]}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {data.map((row) => (
+              <tr key={row.name}>
+                <td>{row.name}</td>
+                {TYPE_CODES.map((code) => (
+                  <td key={code}>{row[code]}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
     </>
   );
 }
 export function SimpleBar({
   data,
   color = "var(--chart-green)",
+  axis,
 }: {
   data: { name: string; value: number }[];
   color?: string;
+  axis?: { allowDecimals?: boolean; tickFormatter?: (value: number) => string };
 }) {
   return (
     <>
@@ -162,7 +185,7 @@ export function SimpleBar({
           <BarChart data={data} margin={{ left: -20, right: 15, top: 15 }}>
             <CartesianGrid {...gridProps} />
             <XAxis dataKey="name" tick={axisTick} axisLine={false} tickLine={false} />
-            <YAxis tick={axisTick} axisLine={false} tickLine={false} />
+            <YAxis {...axis} tick={axisTick} axisLine={false} tickLine={false} />
             <Tooltip {...tooltipProps} />
             <Bar
               {...chartMotion()}

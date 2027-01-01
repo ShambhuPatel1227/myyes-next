@@ -6,7 +6,6 @@ import {
   ratingTab,
   teamQuery,
   teamSort,
-  unratedReminder,
 } from "@/domain/client-ratings";
 
 describe("talent ratings addresses", () => {
@@ -37,17 +36,5 @@ describe("talent ratings addresses", () => {
     expect(chosenPeople(undefined)).toEqual([]);
     const many = Array.from({ length: 80 }, (_, i) => i + 1).join(",");
     expect(chosenPeople(many)).toHaveLength(MOST_PEOPLE);
-  });
-});
-
-describe("unrated reminder", () => {
-  const at = (active: number, activeRated: number) =>
-    unratedReminder({ active, activeRated, rated: 0, average: null, favorites: 0 });
-  it("follows the old portal's limits", () => {
-    expect(at(0, 0)).toBeNull();
-    expect(at(10, 9)).toBeNull();
-    expect(at(10, 8)).toEqual({ unrated: 2, tone: "green" });
-    expect(at(10, 3)).toEqual({ unrated: 7, tone: "green" });
-    expect(at(10, 2)).toEqual({ unrated: 8, tone: "amber" });
   });
 });

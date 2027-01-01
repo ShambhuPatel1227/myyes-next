@@ -1,5 +1,6 @@
 /**
- * Client dashboard layout rules (inventory: dashboard.html, dashboard_layout.project_layout).
+ * Client dashboard widgets. The platform API decides who may use each one, keeps the saved layout
+ * and checks it (`src/dashboard/dashboard-layout.ts` there, with the same ids and smallest sizes).
  * Widget titles are the inventory's words in sentence case.
  */
 
@@ -73,69 +74,17 @@ export const WIDGET_CATEGORIES: WidgetDef["category"][] = [
 ];
 export const widgetDef = (id: string) => WIDGETS.find((w) => w.id === id);
 
-export const DEFAULT_LAYOUT: LayoutItem[] = [
-  { id: "headcount-trend", x: 0, y: 0, w: 6, h: 4 },
-  { id: "terms-by-month", x: 6, y: 0, w: 6, h: 4 },
-  { id: "terms-by-reason", x: 0, y: 4, w: 6, h: 4 },
-  { id: "recent-starts", x: 6, y: 4, w: 6, h: 4 },
-];
-
 export const LAYOUT_TEXT = {
   edit: "Drag or resize widgets, then save or cancel.",
   saved: "Layout saved.",
   saveFailed: "Layout could not be saved. Your changes are still available; retry or cancel.",
   reset: "Default layout restored.",
   resetFailed: "Layout could not be reset. Your saved arrangement is unchanged.",
+  invalid:
+    "Your saved layout could not be read, so this is the default one. Reset it to start again.",
   confirmReset: "Reset to the new default layout? Your saved widget arrangement will be replaced.",
   already: "Already on dashboard",
 };
-
-const whole = (v: unknown, min: number) => typeof v === "number" && Number.isInteger(v) && v >= min;
-/**
- * The saved layout as stored (a JSON string, as the save request sends it). Anything that is not
- * an array of `{id, x, y, w, h}` with unique ids, x/y ≥ 0 and w/h ≥ 1 falls back to the default.
- * Unknown or disabled widget ids are kept.
- */
-export function projectLayout(saved: string | null | undefined): {
-  status: "default" | "saved" | "invalid";
-  layout: LayoutItem[];
-} {
-  if (saved == null) return { status: "default", layout: DEFAULT_LAYOUT };
-  let v: unknown;
-  try {
-    v = JSON.parse(saved);
-  } catch {
-    return { status: "invalid", layout: DEFAULT_LAYOUT };
-  }
-  if (!Array.isArray(v)) return { status: "invalid", layout: DEFAULT_LAYOUT };
-  const seen = new Set<string>();
-  for (const item of v as unknown[]) {
-    const o = item as Partial<Record<keyof LayoutItem, unknown>> | null;
-    if (
-      !o ||
-      typeof o !== "object" ||
-      typeof o.id !== "string" ||
-      !o.id ||
-      seen.has(o.id) ||
-      !whole(o.x, 0) ||
-      !whole(o.y, 0) ||
-      !whole(o.w, 1) ||
-      !whole(o.h, 1)
-    )
-      return { status: "invalid", layout: DEFAULT_LAYOUT };
-    seen.add(o.id);
-  }
-  return { status: "saved", layout: v as LayoutItem[] };
-}
-
-/** Widgets this client may use: its features, and AR only for all locations with support on. */
-export function availableWidgets(features: string[] | null, ctx: { singleLocation: boolean }) {
-  return WIDGETS.filter(
-    (w) =>
-      (!features || features.includes(w.feature)) &&
-      !(ctx.singleLocation && (w.id === "ar-card" || w.id === "ar-aging")),
-  );
-}
 
 /** Adds a widget at its default size below everything else. */
 export function addWidget(layout: LayoutItem[], id: string): LayoutItem[] | null {

@@ -19,7 +19,7 @@ import { asOrders, clientOrders } from "@/domain/portal-orders";
 import type { Client } from "@/api/admin-mock";
 import { reachedYes } from "@/domain/approvals";
 import { forClient } from "@/domain/job-orders";
-import { sessionUser, can, turnover } from "@/domain/myyes";
+import { dayLabel, sessionUser, can, turnover } from "@/domain/myyes";
 import { firstResponse, healthScore, isClosed, workflowOf } from "@/domain/admin";
 import {
   adminSuggestions,
@@ -33,6 +33,7 @@ import {
   type AssistantEngine,
   type AssistantPage,
 } from "@/domain/features";
+import type { WidgetData } from "@/domain/client-dashboard";
 import { useLocationView, useSiteScope } from "./use-location";
 import { useDemo } from "./context";
 import { useOrders } from "./orders-shared";
@@ -675,29 +676,18 @@ export function LocationComparison() {
   );
 }
 
-export function ForecastSection() {
-  const data = useWorkspace();
-  const current = data.associates.filter((a) => a.status === "Active").length;
-  const demo = useDemo();
-  const reqs = useRequisitions();
-  const openPositions = asOrders(clientOrders(reqs, demo.company, null, NOW)).reduce(
-    (a, o) => a + o.open,
-    0,
-  );
-  const program = useProgram();
-  const recent = program.endings.slice(2, 5);
-  const weeklyEndings =
-    recent.reduce((a, e) => a + e.voluntary + e.involuntary + e.complete, 0) / 13;
-  const { weeklyFills } = program;
+export function ForecastSection({ data }: { data: WidgetData<"forecast"> }) {
+  const { current, openPositions, weeklyFills, weeklyEndings } = data;
   const weeks = forecast({
     current,
     openPositions,
     weeklyFills,
     weeklyEndingRate: current ? weeklyEndings / current : 0,
   });
-  const past = program.headcount
-    .slice(-8)
-    .map((d, i, all) => ({ name: d.name, actual: i === all.length - 1 ? current : d.value }));
+  const past = [
+    ...data.past.map((w) => ({ name: dayLabel(w.day), actual: w.count })),
+    { name: "Today", actual: current },
+  ];
   const rows = [
     ...past.map((p, i) => ({
       ...p,
@@ -720,7 +710,8 @@ export function ForecastSection() {
               tick={axisTick}
               tickLine={false}
               axisLine={false}
-              domain={["dataMin - 6", "dataMax + 6"]}
+              domain={[(least: number) => Math.max(0, least - 6), "dataMax + 6"]}
+              allowDecimals={false}
             />
             <Tooltip {...tooltipProps} />
             <Line
@@ -754,9 +745,10 @@ export function ForecastSection() {
         </span>
       </div>
       <p className="panel-note">
-        Projection, not a commitment: assumes {weeklyFills} fills a week against {openPositions}{" "}
-        open positions and about {Math.round(weeklyEndings)} endings a week, the September to
-        November average.
+        Projection, not a commitment: assumes {weeklyFills} {weeklyFills === 1 ? "fill" : "fills"} a
+        week, the average of the last 12 weeks, against {openPositions} open{" "}
+        {openPositions === 1 ? "position" : "positions"}, and about {weeklyEndings} endings a week,
+        the average of the last 13 weeks without conversions.
       </p>
       <details className="chart-data">
         <summary>View chart data</summary>
