@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { NpsSurvey } from "@/components/myyes/other-pages";
+import { NpsSurvey } from "@/components/myyes/nps-page";
 import { pageMeta } from "@/lib/metadata";
 
 export const metadata: Metadata = pageMeta({

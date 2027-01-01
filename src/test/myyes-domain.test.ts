@@ -1,14 +1,11 @@
 import { withGrants } from "./access-fixture";
 import { describe, it, expect } from "vitest";
-import { can, turnover, nps, composite, fillStatus, trend, periodRange } from "@/domain/myyes";
+import { can, turnover, composite, fillStatus, trend, periodRange } from "@/domain/myyes";
 describe("myYES domain rules", () => {
   it("turnover excludes conversions and is not annualized", () =>
     expect(turnover(8, 2, 164)).toBe(3.7));
   it("turnover is unavailable when denominator is zero", () =>
     expect(turnover(8, 2, 0)).toBeNull());
-  it("NPS uses promoters minus detractors over numeric answers", () =>
-    expect(nps([10, 9, 8, 6])).toBe(25));
-  it("NPS with no answers is unavailable", () => expect(nps([])).toBeNull());
   it("overall performance gets twice the other weights", () =>
     expect(composite([5, 3, 3, 3, 3])).toBeCloseTo(3.6666667));
   it("fill at 100 percent is Filled (Open)", () => expect(fillStatus(2, 2)).toBe("Filled (Open)"));

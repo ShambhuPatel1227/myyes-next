@@ -3,7 +3,10 @@
 import { useState, type ReactNode } from "react";
 import { useNavigate, useSearch } from "@/lib/navigation";
 import { Bookmark, Pause, Play, Plus, Send, Sparkles, Trash2 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { npsSummaryOptions } from "@/api/nps";
+import { npsText } from "@/domain/client-nps";
 import {
   CartesianGrid,
   Line,
@@ -591,7 +594,6 @@ function MiniLine({ data, label }: { data: { name: string; value: number }[]; la
     </div>
   );
 }
-const siteNps: Record<string, number> = { "Salt Lake City DC": 64, "Ogden Plant": 57 };
 export function LocationComparison() {
   const demo = useDemo();
   const data = useWorkspace();
@@ -600,6 +602,11 @@ export function LocationComparison() {
   const openOrders = asOrders(clientOrders(useRequisitions(), demo.company, null, NOW));
   const active = data.associates.filter((a) => a.status === "Active");
   const program = useProgram();
+  const user = sessionUser(demo.client);
+  const surveys = useQuery({
+    ...npsSummaryOptions(user, {}),
+    enabled: !demo.preview && !demo.operational && can(user, "nps"),
+  });
   const cols = sites.map((s, index) => {
     const here = active.filter((a) => a.location === s.name);
     const share = active.length ? here.length / active.length : 0;
@@ -618,7 +625,7 @@ export function LocationComparison() {
       turnover: t === null ? "N/A" : `${t}%`,
       orders: orders.length,
       fill: requested ? `${Math.round((filled / requested) * 100)}%` : "N/A",
-      nps: siteNps[s.name] ?? "N/A",
+      nps: npsText(surveys.data?.locations.find((l) => l.name === s.name)?.nps ?? null),
       trend: program.headcount.map((d) => ({ name: d.name, value: Math.round(d.value * share) })),
     };
   });

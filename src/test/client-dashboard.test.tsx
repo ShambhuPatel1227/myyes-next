@@ -136,7 +136,7 @@ beforeEach(() => {
       today: "2026-12-31",
       widgets: {
         "headcount-card": { status: "ok", data: { value: 41 } },
-        "nps-score": { status: "unavailable", reason: "no_source" },
+        "nps-score": { status: "unavailable", reason: "error" },
       },
     },
     "GET /dashboard/layout": layout(["headcount-card", "nps-score"]),
@@ -152,8 +152,37 @@ describe("client dashboard", () => {
     expect(screen.getByText("Could not be loaded")).toBeInTheDocument();
     expect(screen.queryByText("Turnover")).toBeNull();
     expect(screen.getByText(/latest update of headcount did not finish/)).toBeInTheDocument();
-    expect(screen.getByText(/Survey results are not connected/)).toBeInTheDocument();
+    expect(screen.getByText(/This could not be loaded/)).toBeInTheDocument();
     expect(screen.getByText("Your YES team")).toBeInTheDocument();
+  });
+  it("shows the survey score with what it is based on, and a link to the page", async () => {
+    const card = {
+      nps: 22,
+      answers: 18,
+      promoters: 9,
+      passives: 4,
+      detractors: 5,
+      promoterPercent: 50,
+      passivePercent: 22.2,
+      detractorPercent: 27.8,
+      average: 7.5,
+      lastSurveyOn: "2026-12-20",
+      feed: { state: "historical", checkedAt: null },
+    };
+    const page = answers["GET /dashboard/widgets"] as { widgets: Record<string, unknown> };
+    page.widgets["nps-score"] = { status: "ok", data: card };
+    search = { location: "Warehouse" };
+    show();
+    expect(await screen.findByText("+22")).toHaveTextContent("From 18 scores");
+    expect(screen.getByText(/whatever the period\. New survey updates/)).toBeInTheDocument();
+    expect(screen.getByText("View surveys").closest("a")).toHaveAttribute(
+      "href",
+      "/portal/nps?location=Warehouse",
+    );
+    cleanup();
+    page.widgets["nps-score"] = { status: "ok", data: { ...card, nps: null, answers: 0 } };
+    show();
+    expect(await screen.findByText("No survey scores yet.")).toBeInTheDocument();
   });
   it("keeps the rest when one part fails, and says what could not be checked", async () => {
     show();
@@ -216,7 +245,7 @@ describe("client dashboard", () => {
     expect(calls.filter((c) => c.method === "PUT").at(-1)?.body).toEqual({
       layout: [{ id: "headcount-card", x: 0, y: 0, w: 6, h: 4 }],
     });
-    expect(screen.queryByText(/Survey results/)).toBeNull();
+    expect(screen.queryByText(/This could not be loaded/)).toBeNull();
   });
   it("cancels back to the saved layout without calling the platform", async () => {
     show();
@@ -225,7 +254,7 @@ describe("client dashboard", () => {
     fireEvent.click(customize);
     fireEvent.click(await screen.findByText("Remove nps-score"));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(await screen.findByText(/Survey results/)).toBeInTheDocument();
+    expect(await screen.findByText(/This could not be loaded/)).toBeInTheDocument();
     expect(calls.every((c) => c.method === "GET")).toBe(true);
   });
 });

@@ -944,24 +944,3 @@ export const activity30 = Array.from({ length: 30 }, (_, i) => {
     exports: weekend ? 0 : (i * 2) % 4,
   };
 });
-export const npsCompany = {
-  overall: 58,
-  promoters: 68,
-  passives: 22,
-  detractors: 10,
-  yes: 64,
-  client: 52,
-  campaigns: [
-    { name: "30-day check-in", score: 61, responses: 44 },
-    { name: "90-day check-in", score: 57, responses: 27 },
-    { name: "End of assignment", score: 49, responses: 15 },
-  ],
-  monthly: [
-    { name: "Jul", value: 51 },
-    { name: "Aug", value: 54 },
-    { name: "Sep", value: 53 },
-    { name: "Oct", value: 57 },
-    { name: "Nov", value: 58 },
-    { name: "Dec", value: 58 },
-  ],
-};

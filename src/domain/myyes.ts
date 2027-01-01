@@ -68,6 +68,7 @@ export const searchSchema = z.object({
   requisition: z.string().optional(),
   invoice: z.string().optional(),
   tab: z.string().optional(),
+  campaign: z.string().optional(),
   start: z.string().optional(),
   end: z.string().optional(),
   view: z.string().optional(),
@@ -111,15 +112,6 @@ export const searchSchema = z.object({
 });
 export function turnover(endings: number, conversions: number, average: number): number | null {
   return average > 0 ? Math.round(((endings - conversions) / average) * 1000) / 10 : null;
-}
-export function nps(scores: number[]): number | null {
-  const valid = scores.filter((s) => s >= 0 && s <= 10);
-  return valid.length
-    ? Math.round(
-        ((valid.filter((s) => s >= 9).length - valid.filter((s) => s <= 6).length) / valid.length) *
-          100,
-      )
-    : null;
 }
 export function composite(scores: number[]): number | null {
   if (scores.length !== 5) return null;

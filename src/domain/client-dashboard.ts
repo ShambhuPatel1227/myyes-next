@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { orderPage } from "./client-orders";
+import { npsCard } from "./client-nps";
 import { ENDING_TYPES, type EndingType } from "./client-terms";
 import { customRange, periodCode } from "./dashboard-layout";
 import { can, type User } from "./myyes";
@@ -13,7 +14,7 @@ const text = z.string();
 const when = z.string().nullable();
 const amount = z.number();
 
-const reason = z.enum(["error", "client_wide", "not_linked", "no_source"]);
+const reason = z.enum(["error", "client_wide", "not_linked"]);
 export type Reason = z.infer<typeof reason>;
 const unavailable = z.array(z.object({ part: text, reason }));
 const period = z.object({ code: text, start: text, end: text, partial: z.boolean() });
@@ -215,7 +216,7 @@ const data = {
       z.object({ key: text, title: text, site: when, open: count, daysOpen: count, level }),
     ),
   }),
-  "nps-score": z.never(),
+  "nps-score": npsCard,
   forecast: z.object({
     current: count,
     openPositions: count,
@@ -310,7 +311,6 @@ const REASONS: Record<Reason, string> = {
   error: "This could not be loaded. It is tried again automatically.",
   client_wide: "Invoices cover the whole company, so there are no numbers for single locations.",
   not_linked: "Your company's invoices are not connected to myYES yet. Ask your YES team.",
-  no_source: "Survey results are not connected to myYES yet.",
 };
 export const reasonText = (why: Reason) => REASONS[why];
 

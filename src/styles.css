@@ -2249,24 +2249,153 @@ textarea::placeholder {
   font-weight: 400;
   color: var(--muted-foreground);
 }
+.nps-tone-blue {
+  color: var(--chart-green);
+}
+.nps-tone-amber {
+  color: var(--warning);
+}
+.nps-tone-rose {
+  color: var(--danger);
+}
 .nps-track {
   display: flex;
+  gap: 2px;
   height: 12px;
   overflow: hidden;
   border-radius: var(--r-md);
-  margin: 20px 30px;
+  margin: 20px;
+  background: var(--muted);
 }
-.nps-track i:nth-child(1) {
-  width: 68%;
+.nps-track i {
+  flex: 0 0 0;
+}
+.nps-promoter {
   background: var(--success);
 }
-.nps-track i:nth-child(2) {
-  width: 16%;
-  background: var(--chart-lime);
+.nps-passive {
+  background: var(--muted-foreground);
 }
-.nps-track i:nth-child(3) {
-  width: 16%;
+.nps-detractor {
   background: var(--danger);
+}
+.nps-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 5px;
+  border-radius: 50%;
+}
+.nps-distribution small {
+  display: block;
+  margin-top: 4px;
+}
+.nps-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin: 0 0 18px;
+}
+.panel .nps-filters {
+  margin: 0;
+  padding: 0 20px 16px;
+}
+.nps-campaigns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 15px;
+  padding: 5px 20px 20px;
+}
+.nps-campaigns article {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  padding: 16px;
+}
+.nps-campaigns header,
+.nps-campaigns footer,
+.nps-campaigns dl > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+.nps-campaigns header .badge {
+  flex-shrink: 0;
+}
+.nps-campaigns h3 {
+  font-size: var(--fs-md);
+  margin: 0;
+}
+.nps-campaigns .nps-track {
+  margin: 14px 0 8px;
+}
+.nps-campaigns p,
+.nps-campaigns dl {
+  font-size: var(--fs-sm);
+  margin: 0 0 12px;
+}
+.nps-campaigns p,
+.nps-campaigns dt,
+.nps-campaigns small {
+  color: var(--muted-foreground);
+}
+.nps-campaigns dl > div {
+  padding: 3px 0;
+}
+.nps-campaigns dd {
+  margin: 0;
+  font-weight: 600;
+}
+.nps-campaigns footer {
+  margin-top: auto;
+}
+.nps-campaigns footer button {
+  flex-shrink: 0;
+}
+.nps-comments {
+  list-style: none;
+  margin: 0;
+}
+.nps-comments > li {
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  padding: 16px;
+  min-width: 0;
+}
+.nps-comments p {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.nps-comments small span {
+  display: block;
+  margin-bottom: 4px;
+}
+.data-table.nps-answers td {
+  white-space: normal;
+}
+.data-table.nps-answers td:nth-child(-n + 2) {
+  white-space: nowrap;
+}
+.nps-answers .long-text {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.nps-answers .long-text small {
+  display: block;
+  color: var(--muted-foreground);
+}
+.data-table.nps-places tfoot td {
+  font-weight: 600;
+}
+.data-table .nps-location-row td {
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+.data-table .nps-location-row td:first-child {
+  padding-left: 32px;
 }
 .nps-distribution {
   display: flex;
@@ -2282,45 +2411,11 @@ textarea::placeholder {
   font-size: 17px;
   margin-bottom: 7px;
 }
-.campaign-list {
-  padding: 0 20px 10px;
-}
-.campaign-list > div {
-  display: flex;
-  gap: 14px;
-  align-items: center;
-  padding: 16px 0;
-  border-bottom: 1px solid var(--border);
-}
-.campaign-list > div:last-child {
-  border: 0;
-}
-.campaign-list > div > div {
-  flex: 1;
-}
-.campaign-list strong {
-  font-size: var(--fs-md);
-}
-.campaign-list small {
-  font-size: var(--fs-sm);
-  display: block;
-  color: var(--muted-foreground);
-  margin-top: 5px;
-}
-.campaign-list > div > span:not(.summary-icon) {
-  font-size: var(--fs-sm);
-  color: var(--muted-foreground);
-}
 .feedback-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 15px;
   padding: 5px 20px 20px;
-}
-.feedback-grid > div {
-  border: 1px solid var(--border);
-  padding: 16px;
-  border-radius: var(--r-md);
 }
 .feedback-grid p {
   font-size: var(--fs-md);
@@ -4004,15 +4099,6 @@ textarea::placeholder {
   }
   .select-client-page h1 {
     font-size: 28px;
-  }
-  .campaign-list > div {
-    flex-wrap: wrap;
-  }
-  .campaign-list > div > div {
-    min-width: 170px;
-  }
-  .campaign-list > div > span:not(.summary-icon) {
-    margin-left: 58px;
   }
   .preview-banner {
     padding: 12px 20px;

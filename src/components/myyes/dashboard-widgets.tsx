@@ -9,14 +9,16 @@ import {
   type Reason,
   type WidgetData,
 } from "@/domain/client-dashboard";
+import { npsText, npsTone } from "@/domain/client-nps";
 import { monthLabel } from "@/domain/client-terms";
 import { widgetDef } from "@/domain/dashboard-layout";
 import { dateLabel, dayLabel, money } from "@/domain/myyes";
 import { EndingsChart, HeadcountChart, SimpleBar } from "./charts";
+import { NpsSplit } from "./nps-parts";
 import { Kpi, PeopleTable } from "./dashboard-widget-parts";
 import { Badge, Empty, Section } from "./primitives";
 
-type WidgetKey = Exclude<keyof DashboardWidgets, "forecast" | "nps-score">;
+type WidgetKey = Exclude<keyof DashboardWidgets, "forecast">;
 type Search = Record<string, string>;
 interface Place {
   /** The chosen location, for links that keep it. */
@@ -274,6 +276,25 @@ const BODIES: {
     ) : (
       <Empty text="No job orders in this view." hint="" />
     ),
+  "nps-score": (d) =>
+    d.nps === null ? (
+      <Empty text="No survey scores yet." hint="" />
+    ) : (
+      <>
+        <div className={`nps-score nps-tone-${npsTone(d.nps)}`}>
+          {npsText(d.nps)}
+          <small>
+            From {d.answers} {d.answers === 1 ? "score" : "scores"}
+            {d.lastSurveyOn && ` · last survey ${dayLabel(d.lastSurveyOn)}`}
+          </small>
+        </div>
+        <NpsSplit score={d} legend={false} />
+        <Note>
+          All surveys so far, whatever the period.{" "}
+          {d.feed.state !== "active" && "New survey updates are not arriving now."}
+        </Note>
+      </>
+    ),
   "order-expirations": ({ items, total }, { keep }) =>
     items.length ? (
       <div className="widget-rows">
@@ -306,6 +327,7 @@ const LINKS: Partial<Record<WidgetKey, (place: Place) => ReactNode>> = {
     more("/portal/orders", { sort: "daysOpen:desc", ...keep }, "View by age"),
   "conversion-tracker": ({ keep }) => more("/portal/terms", keep, "View endings"),
   "ttf-trend": ({ keep }) => more("/portal/ttf", keep, "View fill activity"),
+  "nps-score": ({ keep }) => more("/portal/nps", keep, "View surveys"),
   "ar-aging": () => more("/portal/invoices", {}, "View invoices"),
 };
 

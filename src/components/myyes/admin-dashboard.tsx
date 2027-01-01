@@ -13,16 +13,17 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { activity30, npsCompany, type Announcement } from "@/api/admin-mock";
+import { activity30, type Announcement } from "@/api/admin-mock";
 import { NOW } from "@/api/mock";
 import { can } from "@/domain/myyes";
 import { grade, healthBand, healthScore, isClosed } from "@/domain/admin";
 import { useDemo } from "./context";
 import { useOrders } from "./orders-shared";
 import { Badge, Banner, Button, Modal, Section } from "./primitives";
-import { SimpleBar, axisTick, chartMotion, gridProps, tooltipProps } from "./charts";
+import { axisTick, chartMotion, gridProps, tooltipProps } from "./charts";
 import { Choose, Confirm, DataTable, Kpis, scopeClients, useFilters, when } from "./admin-ui";
 import { DateInput, Picker } from "./controls";
+import { StaffNpsModals, useStaffNps } from "./staff-nps";
 
 export function AdminDashboard() {
   const demo = useDemo();
@@ -32,6 +33,7 @@ export function AdminDashboard() {
   const navigate = useNavigate();
   const { orders } = useOrders();
   const staff = demo.staff;
+  const nps = useStaffNps(staff, can(staff, "nps"));
   if (!staff) return null;
   const { db } = demo;
   const seeOrders = can(staff, "orders");
@@ -54,7 +56,6 @@ export function AdminDashboard() {
   const covered = clients.filter((c) =>
     db.files.some((x) => x.region === db.mapping[c.id] && x.current),
   ).length;
-  const seeNps = can(staff, "nps");
   const canAnnounce = can(staff, "announce");
   const seeAnnouncements = can(staff, "announcements");
   const headcounts = clients.map((c) => c.headcount);
@@ -152,21 +153,7 @@ export function AdminDashboard() {
                 },
               ]
             : []),
-          ...(seeNps
-            ? [
-                {
-                  label: "Company NPS",
-                  value: npsCompany.overall,
-                  onClick: () => setModal("company"),
-                },
-                {
-                  label: "Client NPS",
-                  value: clients.filter((c) => c.nps.score !== null).length,
-                  note: "Clients with survey results",
-                  onClick: () => setModal("client"),
-                },
-              ]
-            : []),
+          ...nps.tiles(setModal),
         ]}
       />
       <Section
@@ -432,58 +419,7 @@ export function AdminDashboard() {
           }))}
         />
       </Section>
-      <Modal wide title="Company NPS" open={modal === "company"} onClose={() => setModal(null)}>
-        <Kpis
-          items={[
-            { label: "Overall", value: npsCompany.overall },
-            { label: "Promoters", value: `${npsCompany.promoters}%`, tone: "green" },
-            { label: "Passives", value: `${npsCompany.passives}%` },
-            { label: "Detractors", value: `${npsCompany.detractors}%`, tone: "rose" },
-            { label: "YES NPS", value: npsCompany.yes, note: "How associates rate YES" },
-            {
-              label: "Client NPS",
-              value: npsCompany.client,
-              note: "How associates rate the worksite",
-            },
-          ]}
-        />
-        <DataTable
-          label="NPS by campaign"
-          head={["Campaign", "NPS", "Responses"]}
-          rows={npsCompany.campaigns.map((c) => ({
-            key: c.name,
-            cells: [c.name, c.score, c.responses],
-          }))}
-        />
-        <h3 className="modal-subhead">Monthly trend</h3>
-        <SimpleBar data={npsCompany.monthly} />
-      </Modal>
-      <Modal wide title="Client NPS" open={modal === "client"} onClose={() => setModal(null)}>
-        <DataTable
-          label="Client NPS"
-          head={[
-            "Client",
-            "NPS",
-            "Responses",
-            "Promoters %",
-            "Detractors %",
-            "Avg Rating",
-            "Last Survey",
-          ]}
-          rows={clients.map((c) => ({
-            key: c.id,
-            cells: [
-              <strong>{c.name}</strong>,
-              c.nps.score ?? "N/A",
-              c.nps.responses,
-              c.nps.responses ? `${c.nps.promoters}%` : "N/A",
-              c.nps.responses ? `${c.nps.detractors}%` : "N/A",
-              c.nps.avg ?? "N/A",
-              c.nps.last ? when(c.nps.last, false) : "No survey yet",
-            ],
-          }))}
-        />
-      </Modal>
+      <StaffNpsModals report={nps.report} open={modal} onClose={() => setModal(null)} />
       <AnnouncementModal open={modal === "announce"} onClose={() => setModal(null)} />
       <Confirm ask={ask} onClose={() => setAsk(null)} />
     </>

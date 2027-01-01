@@ -10,7 +10,6 @@ import {
   ArrowUpRight,
   Check,
   MapPin,
-  Smile,
   ShieldCheck,
   FileText,
   Send,
@@ -151,112 +150,6 @@ export function MarketAnalysis() {
       <div className="info-banner">
         Payroll comparison: Unavailable until a location-aware comparison method is approved.
       </div>
-    </>
-  );
-}
-export function NpsSurvey() {
-  return (
-    <>
-      <PageHeading
-        title="Associate Satisfaction Surveys"
-        subtitle="Listen to your associates at every stage of their assignment."
-      />
-      <div className="metrics-grid three">
-        <Metric
-          title="Combined NPS"
-          value={52}
-          trend="Promoters minus detractors"
-          icon={<Smile size={17} />}
-          accent
-        />
-        <Metric
-          title="Numeric NPS answers"
-          value={402}
-          trend="Across 5 survey campaigns"
-          icon={<Users size={17} />}
-        />
-        <Metric
-          title="Last survey date"
-          value="Dec 9"
-          trend="2026 · America/Denver"
-          icon={<Check size={17} />}
-        />
-      </div>
-      <div className="two-columns">
-        <Section title="NPS trend (monthly)" subtitle="Combined score · −100 to 100">
-          <SimpleBar
-            data={[
-              { name: "Jul", value: 38 },
-              { name: "Aug", value: 45 },
-              { name: "Sep", value: 41 },
-              { name: "Oct", value: 49 },
-              { name: "Nov", value: 54 },
-              { name: "Dec", value: 52 },
-            ]}
-          />
-        </Section>
-        <Section title="Score distribution">
-          <div className="nps-score">
-            52<small>Combined NPS</small>
-          </div>
-          <div className="nps-track">
-            <i />
-            <i />
-            <i />
-          </div>
-          <div className="nps-distribution">
-            <span>
-              <b>68%</b>Promoters · 9–10
-            </span>
-            <span>
-              <b>16%</b>Passives · 7–8
-            </span>
-            <span>
-              <b>16%</b>Detractors · 0–6
-            </span>
-          </div>
-        </Section>
-      </div>
-      <Section title="Survey campaigns">
-        <div className="campaign-list">
-          {[
-            "1st Day NPS",
-            "1st Week Survey",
-            "14 Day Survey",
-            "30 Day Survey",
-            "End of Assignment Exit Survey",
-          ].map((c, i) => (
-            <div key={c}>
-              <span className="summary-icon">
-                <Smile size={20} />
-              </span>
-              <div>
-                <strong>{c}</strong>
-                <small>About YES · About your company · Job experience</small>
-              </div>
-              <span>{94 - i * 7} answers</span>
-              <Badge tone="green">Active</Badge>
-            </div>
-          ))}
-        </div>
-      </Section>
-      <Section title="Associate feedback">
-        <div className="feedback-grid">
-          {[
-            "The team made my first week feel welcoming.",
-            "I appreciate the clear schedule and support from my supervisor.",
-            "More training on the line would help new associates.",
-          ].map((s, i) => (
-            <div key={s}>
-              <Badge tone={i === 2 ? "amber" : "green"}>
-                {i === 2 ? "Job Experience" : "About Client"}
-              </Badge>
-              <p>“{s}”</p>
-              <small>Anonymous · Dec {9 - i}, 2026 · Salt Lake City DC</small>
-            </div>
-          ))}
-        </div>
-      </Section>
     </>
   );
 }
