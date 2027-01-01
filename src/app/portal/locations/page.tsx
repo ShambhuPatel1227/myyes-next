@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { LocationComparison } from "@/components/myyes/extras";
+import { LocationComparison } from "@/components/myyes/location-comparison";
 import { pageMeta } from "@/lib/metadata";
 
 export const metadata: Metadata = pageMeta({

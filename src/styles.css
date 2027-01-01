@@ -5012,6 +5012,37 @@ button.kpi small {
   gap: 16px;
   padding: 0 18px 18px;
 }
+.compare-table tbody tr {
+  cursor: default;
+}
+.data-table.compare-table :is(th, td) {
+  padding-inline: 10px;
+  vertical-align: top;
+}
+.data-table.compare-table :is(th, td):first-child {
+  padding-left: 20px;
+}
+.data-table.compare-table td {
+  white-space: normal;
+}
+.compare-table td small {
+  display: block;
+  margin-top: 3px;
+}
+.compare-table a {
+  color: var(--primary);
+  font-weight: 600;
+}
+.compare-table .compare-total {
+  background: var(--muted);
+}
+.data-table.compare-table .compare-total td {
+  background: transparent;
+  font-weight: 600;
+}
+.compare-table .compare-total small {
+  font-weight: 400;
+}
 .mini-chart h3 {
   font-size: var(--fs-md);
   font-weight: 700;

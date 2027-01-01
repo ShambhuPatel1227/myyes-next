@@ -1,12 +1,9 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useNavigate, useSearch } from "@/lib/navigation";
 import { Bookmark, Pause, Play, Plus, Send, Sparkles, Trash2 } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { npsSummaryOptions } from "@/api/nps";
-import { npsText } from "@/domain/client-nps";
 import {
   CartesianGrid,
   Line,
@@ -22,7 +19,7 @@ import { asOrders, clientOrders } from "@/domain/portal-orders";
 import type { Client } from "@/api/admin-mock";
 import { reachedYes } from "@/domain/approvals";
 import { forClient } from "@/domain/job-orders";
-import { dayLabel, sessionUser, can, turnover } from "@/domain/myyes";
+import { dayLabel, sessionUser, can } from "@/domain/myyes";
 import { firstResponse, healthScore, isClosed, workflowOf } from "@/domain/admin";
 import {
   adminSuggestions,
@@ -37,12 +34,12 @@ import {
   type AssistantPage,
 } from "@/domain/features";
 import type { WidgetData } from "@/domain/client-dashboard";
-import { useLocationView, useSiteScope } from "./use-location";
+import { useSiteScope } from "./use-location";
 import { useDemo } from "./context";
 import { useOrders } from "./orders-shared";
 import { useRequisitions, useWorkspace } from "./use-data";
-import { Badge, Button, Eyebrow, Modal, Section } from "./primitives";
-import { SimpleBar, axisTick, chartMotion, gridProps, useProgram, tooltipProps } from "./charts";
+import { Badge, Button, Modal, Section } from "./primitives";
+import { SimpleBar, axisTick, chartMotion, gridProps, tooltipProps } from "./charts";
 import { DataTable, Drawer, Kpis, scopeClients, when } from "./admin-ui";
 
 /** Features beyond the original product show this for their first 30 days. */
@@ -541,144 +538,6 @@ export function Subscriptions() {
           </div>
         </form>
       </Modal>
-    </>
-  );
-}
-
-function MiniLine({ data, label }: { data: { name: string; value: number }[]; label: string }) {
-  return (
-    <div className="mini-chart">
-      <h3>{label}</h3>
-      <div style={{ height: 130 }}>
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={data} margin={{ top: 6, right: 8, left: -26, bottom: 0 }}>
-            <CartesianGrid {...gridProps} />
-            <XAxis dataKey="name" tick={axisTick} interval={8} tickLine={false} axisLine={false} />
-            <YAxis
-              tick={axisTick}
-              tickLine={false}
-              axisLine={false}
-              domain={["dataMin - 5", "dataMax + 5"]}
-            />
-            <Tooltip {...tooltipProps} />
-            <Line
-              dataKey="value"
-              name="Headcount"
-              stroke="var(--chart-green)"
-              strokeWidth={2}
-              dot={false}
-              {...chartMotion()}
-            />
-          </LineChart>
-        </ResponsiveContainer>
-      </div>
-      <details className="chart-data">
-        <summary>View chart data</summary>
-        <table>
-          <thead>
-            <tr>
-              <th>Week</th>
-              <th>Headcount</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.map((d) => (
-              <tr key={d.name}>
-                <td>{d.name}</td>
-                <td>{d.value}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </details>
-    </div>
-  );
-}
-export function LocationComparison() {
-  const demo = useDemo();
-  const data = useWorkspace();
-  const client = demo.db.clients.find((c) => c.name === demo.company);
-  const sites = useLocationView().allowed;
-  const openOrders = asOrders(clientOrders(useRequisitions(), demo.company, null, NOW));
-  const active = data.associates.filter((a) => a.status === "Active");
-  const program = useProgram();
-  const user = sessionUser(demo.client);
-  const surveys = useQuery({
-    ...npsSummaryOptions(user, {}),
-    enabled: !demo.preview && !demo.operational && can(user, "nps"),
-  });
-  const cols = sites.map((s, index) => {
-    const here = active.filter((a) => a.location === s.name);
-    const share = active.length ? here.length / active.length : 0;
-    const endings = data.associates.filter(
-      (a) => a.status === "Termed" && a.location === s.name,
-    ).length;
-    const orders = openOrders.filter((o) => o.location === s.name);
-    const filled = orders.reduce((a, o) => a + o.filled, 0);
-    const requested = filled + orders.reduce((a, o) => a + o.open, 0);
-    const t = turnover(endings, 0, here.length);
-    return {
-      name: s.name,
-      headcount: here.length,
-      starts: here.filter((a) => a.start.startsWith("2026-12")).length,
-      endings,
-      turnover: t === null ? "N/A" : `${t}%`,
-      orders: orders.length,
-      fill: requested ? `${Math.round((filled / requested) * 100)}%` : "N/A",
-      nps: npsText(surveys.data?.locations.find((l) => l.name === s.name)?.nps ?? null),
-      trend: program.headcount.map((d) => ({ name: d.name, value: Math.round(d.value * share) })),
-    };
-  });
-  const rows: [string, (c: (typeof cols)[number]) => ReactNode][] = [
-    ["Headcount", (c) => c.headcount],
-    ["Starts (month to date)", (c) => c.starts],
-    ["Endings (year to date)", (c) => c.endings],
-    ["Turnover", (c) => c.turnover],
-    ["Open orders", (c) => c.orders],
-    ["Fill rate", (c) => c.fill],
-    ["NPS", (c) => c.nps],
-  ];
-  return (
-    <>
-      <div className="page-heading" data-enter>
-        <div>
-          <Eyebrow />
-          <h1>
-            Location Comparison <NewBadge />
-          </h1>
-          <p>Your sites side by side. Reporting times are America/Denver.</p>
-        </div>
-      </div>
-      {!client?.flags.multiLocation || cols.length < 2 ? (
-        <Section title="One location">
-          <p className="panel-note">
-            Location comparison is available for clients with more than one active site.
-          </p>
-        </Section>
-      ) : (
-        <>
-          <Section
-            title="Key numbers by site"
-            subtitle="Turnover is endings divided by current headcount; conversions are not counted"
-          >
-            <DataTable
-              label="Location comparison"
-              head={["Measure", ...cols.map((c) => c.name)]}
-              rows={rows.map(([label, pick]) => ({
-                key: label,
-                cells: [<strong>{label}</strong>, ...cols.map(pick)],
-              }))}
-            />
-          </Section>
-          <Section title="Headcount trend by site" subtitle="Last 26 weeks, same scale per chart">
-            <div className="mini-multiples">
-              {cols.map((c) => (
-                <MiniLine key={c.name} label={c.name} data={c.trend} />
-              ))}
-            </div>
-          </Section>
-        </>
-      )}
     </>
   );
 }

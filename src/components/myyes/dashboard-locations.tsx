@@ -4,8 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, Building2, MapPin } from "lucide-react";
 import { locationsOptions } from "@/api/dashboard";
 import type { DashboardLocations, DashboardQuery } from "@/domain/client-dashboard";
-import type { User } from "@/domain/myyes";
-import { useNavigate } from "@/lib/navigation";
+import { can, type User } from "@/domain/myyes";
+import { Link, useNavigate } from "@/lib/navigation";
 import { Loaded } from "./use-orders";
 
 type Numbers = DashboardLocations["total"];
@@ -72,7 +72,23 @@ export function LocationCards({
     <>
       <div className="section-label">
         <h2>Staffing by location</h2>
-        <span>Associates and orders now; starts, endings and fills in the period</span>
+        <span>
+          Associates and orders now; starts, endings and fills in the period
+          {can(user, "locations") && (
+            <>
+              {" · "}
+              <Link
+                to="/portal/locations"
+                search={Object.fromEntries(
+                  Object.entries(query).filter(([, v]) => v !== undefined),
+                )}
+                className="text-link"
+              >
+                Compare locations
+              </Link>
+            </>
+          )}
+        </span>
       </div>
       <Loaded query={places}>
         {({ scope, sites, total, unavailable }) => {

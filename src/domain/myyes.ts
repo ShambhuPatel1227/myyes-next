@@ -60,6 +60,8 @@ export function can(
 export const searchSchema = z.object({
   period: z.string().optional(),
   location: z.string().optional(),
+  /** Location ids to compare, such as `3,4`. */
+  sites: z.string().optional(),
   q: z.string().optional(),
   status: z.string().optional(),
   page: z.number().optional(),
@@ -110,9 +112,6 @@ export const searchSchema = z.object({
   /** Invoice or charge-line reference: JSON text, or the object the router already parsed. */
   context_ref: z.unknown().optional(),
 });
-export function turnover(endings: number, conversions: number, average: number): number | null {
-  return average > 0 ? Math.round(((endings - conversions) / average) * 1000) / 10 : null;
-}
 export function composite(scores: number[]): number | null {
   if (scores.length !== 5) return null;
   return ((scores[0] ?? 0) * 2 + scores.slice(1).reduce((a, b) => a + b, 0)) / 6;
