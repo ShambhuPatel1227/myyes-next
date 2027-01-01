@@ -221,6 +221,7 @@ const EVENTS: Record<string, string> = {
   yes_replied: "YES replied",
   job_order_created: "Job order created",
   job_order_corrected: "Job number corrected",
+  job_updated: "Job order updated",
   declined: "Order declined",
   cancelled: "Order cancelled",
   associate_started: "Associate started",
