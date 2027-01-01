@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { StaffCertification } from "@/components/myyes/admin-governance";
+import { AdminCertification } from "@/components/myyes/admin-certification";
 import { pageMeta } from "@/lib/metadata";
 
 export const metadata: Metadata = pageMeta({
@@ -8,5 +8,5 @@ export const metadata: Metadata = pageMeta({
 });
 
 export default function Page() {
-  return <StaffCertification />;
+  return <AdminCertification />;
 }

@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import { AssignmentCleanup } from "@/components/myyes/admin-governance";
+import { AdminAssignments } from "@/components/myyes/admin-assignments";
 import { pageMeta } from "@/lib/metadata";
 
 export const metadata: Metadata = pageMeta({
   title: "myYES Admin | Assignments",
-  description: "Staff-to-client assignments that need cleanup.",
+  description: "Which YES staff look after which client.",
 });
 
 export default function Page() {
-  return <AssignmentCleanup />;
+  return <AdminAssignments />;
 }

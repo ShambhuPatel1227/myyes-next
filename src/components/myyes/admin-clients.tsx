@@ -33,7 +33,7 @@ import {
   type StaffClientDetail,
 } from "@/domain/staff-clients";
 import { can, mayPreviewClient, previewUser } from "@/domain/myyes";
-import { useNavigate } from "@/lib/navigation";
+import { Link, useNavigate } from "@/lib/navigation";
 import { PlatformUsers } from "./platform-users";
 import { useDemo } from "./context";
 import { Badge, Button, Modal, Section } from "./primitives";
@@ -785,17 +785,30 @@ function ClientDetail({ id }: { id: number }) {
         <Section
           title="Assigned staff"
           subtitle="Staff assignments are kept on the Assignments page."
+          action={
+            can(staff, "assignments") && (
+              <Link
+                className="action"
+                to="/admin/assignments"
+                search={{ client: String(client.id) }}
+              >
+                Open assignments
+              </Link>
+            )
+          }
         >
           <DataTable
             label="Assigned staff"
             empty="No staff assigned to this client."
-            head={["Name", "Email", "Role", "Portal preview"]}
+            head={["Name", "Email", "Role", "Contact", "Notifications", "Portal preview"]}
             rows={client.staff.map((person) => ({
               key: String(person.id),
               cells: [
                 `${person.firstName} ${person.lastName}`.trim(),
                 person.email,
                 person.roleName,
+                person.isPrimary ? "Primary" : "Secondary",
+                person.receivesNotifications ? "On" : "Off",
                 person.canPreview ? "Allowed" : "Not allowed",
               ],
             }))}

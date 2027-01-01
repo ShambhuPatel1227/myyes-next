@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { AccessReview } from "@/components/myyes/admin-governance";
+import { AdminAccessReview } from "@/components/myyes/admin-access-review";
 import { pageMeta } from "@/lib/metadata";
 
 export const metadata: Metadata = pageMeta({
@@ -8,5 +8,5 @@ export const metadata: Metadata = pageMeta({
 });
 
 export default function Page() {
-  return <AccessReview />;
+  return <AdminAccessReview />;
 }

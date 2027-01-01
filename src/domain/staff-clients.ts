@@ -54,6 +54,8 @@ export const clientStaff = z.object({
   lastName: text,
   roleName: text,
   canPreview: z.boolean(),
+  isPrimary: z.boolean(),
+  receivesNotifications: z.boolean(),
 });
 
 export const staffClientDetail = staffClientListItem.extend({
